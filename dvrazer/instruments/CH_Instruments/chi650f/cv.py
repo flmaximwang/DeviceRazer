@@ -14,11 +14,11 @@ import numpy as np
 import pandas as pd
 
 from ....abstract.signal import ContDescAnno
-from ....abstract.signal_1d_collection import (
-    ContinuousSignal1DCollection,
-    Signal1DPlotArgs,
+from ....concrete.voltammetry import (
+    Voltammegram,
+    VoltammegramCollection,
+    VoltammegramPlotArgs,
 )
-from ....concrete.voltammetry import Voltammegram, VoltammegramCollection
 from ._bin import ParsedCHI650FData, parse_chi_bin
 from ._txt import parse_chi_txt
 from .eis import _deduplicate_names, _normalize_path_inputs
@@ -163,7 +163,7 @@ class CHI650FVoltammegram(Voltammegram):
 
 
 @dataclass(slots=True)
-class CHI650FCVPlotArgs(Signal1DPlotArgs):
+class CHI650FCVPlotArgs(VoltammegramPlotArgs):
     """CHI650F CV 绘图默认参数。"""
 
     mode: int = 0
@@ -182,32 +182,13 @@ class CHI650FCV(VoltammegramCollection):
         plot_args: CHI650FCVPlotArgs | None = None,
     ):
         sig_list = list(signals) if signals is not None else []
-        if description_annotations is None:
-            description_annotations = [
-                ContDescAnno(
-                    name="Potential",
-                    unit="V",
-                    limit=(0, 0),
-                    margin=(0.1, 0.9),
-                ),
-                ContDescAnno(
-                    name="Current",
-                    unit="A",
-                    limit=(0, 0),
-                    margin=(0.1, 0.9),
-                ),
-            ]
-        if visible_signal_names is None:
-            visible_signal_names = [sig.name for sig in sig_list]
-        ContinuousSignal1DCollection.__init__(
-            self,
+        super().__init__(
             signals=sig_list,
             name=name,
-            description_annotations=description_annotations,
             visible_signal_names=visible_signal_names,
+            description_annotations=description_annotations,
             plot_args=plot_args if plot_args is not None else CHI650FCVPlotArgs(),
         )
-        self.set_default_annotations()
 
     def set_default_annotations(self):
         if not self.signals:

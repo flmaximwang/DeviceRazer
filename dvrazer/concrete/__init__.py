@@ -31,7 +31,11 @@ from .chromatography import (
     Chrom,
 )
 from .kinetics import KineticCurve, KineticCurveCollection
-from .voltammetry import Voltammegram, VoltammegramCollection
+from .voltammetry import (
+    Voltammegram,
+    VoltammegramCollection,
+    VoltammegramPlotArgs,
+)
 from .impedance_spectroscopy import (
     ImpedanceSpectrum,
     ImpedanceSpectrumCollection,
@@ -54,6 +58,7 @@ __all__ = [
     "KineticCurveCollection",
     # voltammetry
     "Voltammegram",
+    "VoltammegramPlotArgs",
     "VoltammegramCollection",
     # impedance spectroscopy
     "ImpedanceSpectrum",

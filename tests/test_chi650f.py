@@ -606,3 +606,125 @@ def test_cv_two_signal_ticks_and_separate_layout():
             )
             assert not overlaps
     plt.close(fig)
+
+
+def test_cv_endpoint_markers_and_legend_modes():
+    cv = _make_two_signal_cv(ax_size=(12, 9))
+
+    # Mode 0: Start (filled) + End (hollow) on both signals, plus one Start/End legend pair.
+    fig, ax = cv.plot(mode=0)
+    # 2 main curves + 2 * 2 endpoint markers = 6 lines
+    assert len(ax.lines) == 6
+    legend_texts = [t.get_text() for t in ax.get_legend().get_texts()]
+    assert legend_texts == ["cv_1", "cv_2", "Start", "End"]
+
+    # Main curves are at indices where _dvrazer_endpoint_artists exists.
+    curve_handles = [
+        line for line in ax.lines if hasattr(line, "_dvrazer_endpoint_artists")
+    ]
+    assert len(curve_handles) == 2
+    for curve in curve_handles:
+        end_m, start_m = curve._dvrazer_endpoint_artists
+        xdata = curve.get_xdata()
+        ydata = curve.get_ydata()
+        assert end_m.get_xdata()[0] == pytest.approx(xdata[-1])
+        assert end_m.get_ydata()[0] == pytest.approx(ydata[-1])
+        assert start_m.get_xdata()[0] == pytest.approx(xdata[0])
+        assert start_m.get_ydata()[0] == pytest.approx(ydata[0])
+        assert end_m.get_markerfacecolor() == "white"
+        assert end_m.get_markeredgecolor() == curve.get_color()
+        assert start_m.get_markerfacecolor() == curve.get_color()
+        assert start_m.get_markersize() < end_m.get_markersize()
+        assert start_m.get_zorder() > end_m.get_zorder()
+    plt.close(fig)
+
+    # Mode 1: legend on primary axes also gets Start / End proxy entries.
+    fig1, axes1 = cv.plot(mode=1)
+    assert [t.get_text() for t in axes1[0].get_legend().get_texts()] == [
+        "cv_1",
+        "cv_2",
+        "Start",
+        "End",
+    ]
+    assert sum(len(ax_i.lines) for ax_i in axes1) == 6
+    plt.close(fig1)
+
+    # Mode 2: each subplot gets its own main curve + Start + End markers.
+    fig2, axes2 = cv.plot(mode=2)
+    used_axes = [ax_i for row in axes2 for ax_i in row if ax_i.lines]
+    assert len(used_axes) == 2
+    for ax_i in used_axes:
+        assert len(ax_i.lines) == 3
+    plt.close(fig2)
+
+
+def test_cv_endpoint_markers_follow_active_segments_and_options():
+    cv = _make_two_signal_cv(ax_size=(12, 9))
+    cv.set_active_segments(2)
+
+    fig, ax = cv.plot(mode=0, show_direction=True)
+    curve_handles = [
+        line for line in ax.lines if hasattr(line, "_dvrazer_endpoint_artists")
+    ]
+    assert len(curve_handles) == 2
+    for sig, curve in zip(cv.signals, curve_handles):
+        seg2 = sig.segment_data(2)
+        expected_x0 = float(
+            sig.rescale(
+                np.array([seg2["Potential (V)"].iloc[0]]),
+                sig.get_axis_limit(),
+                sig.get_axis_margin(),
+            )[0]
+        )
+        expected_x1 = float(
+            sig.rescale(
+                np.array([seg2["Potential (V)"].iloc[-1]]),
+                sig.get_axis_limit(),
+                sig.get_axis_margin(),
+            )[0]
+        )
+        end_m, start_m = curve._dvrazer_endpoint_artists
+        assert start_m.get_xdata()[0] == pytest.approx(expected_x0)
+        assert end_m.get_xdata()[0] == pytest.approx(expected_x1)
+        # Only Segment 2 is active -> 1 direction arrow per curve.
+        assert len(curve._dvrazer_direction_artists) == 1
+    plt.close(fig)
+
+    # All segments with show_direction=True -> 2 direction arrows per 2-segment curve.
+    cv.set_active_segments("all")
+    fig_dir, ax_dir = cv.plot(mode=0, show_direction=True)
+    for curve in [
+        line for line in ax_dir.lines if hasattr(line, "_dvrazer_endpoint_artists")
+    ]:
+        assert len(curve._dvrazer_direction_artists) == 2
+    plt.close(fig_dir)
+
+    # show_endpoints="start", "end", False, and show_endpoints_legend=False
+    fig_start, ax_start = cv.plot(mode=0, show_endpoints="start")
+    assert len(ax_start.lines) == 4
+    assert [t.get_text() for t in ax_start.get_legend().get_texts()] == [
+        "cv_1",
+        "cv_2",
+        "Start",
+    ]
+    plt.close(fig_start)
+
+    fig_end, ax_end = cv.plot(mode=0, show_endpoints="end", show_endpoints_legend=False)
+    assert len(ax_end.lines) == 4
+    assert [t.get_text() for t in ax_end.get_legend().get_texts()] == [
+        "cv_1",
+        "cv_2",
+    ]
+    plt.close(fig_end)
+
+    fig_off, ax_off = cv.plot(mode=0, show_endpoints=False)
+    assert len(ax_off.lines) == 2
+    assert [t.get_text() for t in ax_off.get_legend().get_texts()] == [
+        "cv_1",
+        "cv_2",
+    ]
+    plt.close(fig_off)
+
+    with pytest.raises(ValueError):
+        cv.plot(mode=0, show_endpoints="middle")
+
