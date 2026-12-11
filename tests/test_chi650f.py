@@ -1,4 +1,4 @@
-"""Synthetic-fixture unit tests for ``dvrazer.instruments.CH_Instruments.ch650f``."""
+"""Synthetic-fixture unit tests for ``dvrazer.instruments.CH_Instruments.chi650f``."""
 
 from __future__ import annotations
 
@@ -14,16 +14,16 @@ import pytest
 
 import dvrazer
 from dvrazer.instruments import (
-    CH650FCV,
-    CH650FCVPlotArgs,
-    CH650FEIS,
-    CH650FImpedanceSpectrum,
-    CH650FVoltammegram,
-    ch650f,
-    ch650fCV,
-    ch650fEIS,
+    CHI650FCV,
+    CHI650FCVPlotArgs,
+    CHI650FEIS,
+    CHI650FImpedanceSpectrum,
+    CHI650FVoltammegram,
+    chi650f,
+    chi650fCV,
+    chi650fEIS,
 )
-from dvrazer.instruments.CH_Instruments.ch650f._bin import (
+from dvrazer.instruments.CH_Instruments.chi650f._bin import (
     CHI_BIN_MAGIC,
     assign_cv_segments,
     reconstruct_cv_potentials,
@@ -230,25 +230,25 @@ def _make_cv_bin_and_txt(
 
 
 def test_exports_and_aliases():
-    assert dvrazer.ch650f is ch650f
-    assert ch650fEIS is CH650FEIS
-    assert ch650fCV is CH650FCV
-    assert dvrazer.CH650FEIS is CH650FEIS
-    assert dvrazer.CH650FCV is CH650FCV
-    assert dvrazer.CH650FImpedanceSpectrum is CH650FImpedanceSpectrum
-    assert dvrazer.CH650FVoltammegram is CH650FVoltammegram
-    assert dvrazer.CH650FCVPlotArgs is CH650FCVPlotArgs
+    assert dvrazer.chi650f is chi650f
+    assert chi650fEIS is CHI650FEIS
+    assert chi650fCV is CHI650FCV
+    assert dvrazer.CHI650FEIS is CHI650FEIS
+    assert dvrazer.CHI650FCV is CHI650FCV
+    assert dvrazer.CHI650FImpedanceSpectrum is CHI650FImpedanceSpectrum
+    assert dvrazer.CHI650FVoltammegram is CHI650FVoltammegram
+    assert dvrazer.CHI650FCVPlotArgs is CHI650FCVPlotArgs
 
 
 def test_eis_bin_and_txt_parity_and_metadata(tmp_path: Path):
     gbk_src = r"C:\Users\Lab\电化学数据\20261211\baseline.bin"
     bin_path, txt_path, expected = _make_eis_bin_and_txt(tmp_path, src_ref=gbk_src)
 
-    sig_bin = ch650f.read_file(bin_path)
-    sig_txt = ch650f.read_file(txt_path)
+    sig_bin = chi650f.read_file(bin_path)
+    sig_txt = chi650f.read_file(txt_path)
 
-    assert isinstance(sig_bin, CH650FImpedanceSpectrum)
-    assert isinstance(sig_txt, CH650FImpedanceSpectrum)
+    assert isinstance(sig_bin, CHI650FImpedanceSpectrum)
+    assert isinstance(sig_txt, CHI650FImpedanceSpectrum)
     assert sig_bin.technique == "EIS"
     assert sig_bin.timestamp == "2026-12-11T18:29:49"
     assert sig_bin.timestamp == sig_txt.timestamp
@@ -292,8 +292,8 @@ def test_cv_bin_and_txt_parity_both_directions(tmp_path: Path):
         bin_path, txt_path, pots, curs = _make_cv_bin_and_txt(
             tmp_path, stem=f"cv_{direction}", init_pn=direction, n_points=85
         )
-        sig_bin = CH650FVoltammegram.from_bin(bin_path)
-        sig_txt = CH650FVoltammegram.from_txt(txt_path)
+        sig_bin = CHI650FVoltammegram.from_bin(bin_path)
+        sig_txt = CHI650FVoltammegram.from_txt(txt_path)
 
         assert sig_bin.technique == "CV"
         assert sig_bin.timestamp == "2026-05-11T19:49:40"
@@ -324,7 +324,7 @@ def test_shifted_header_resync_warning(tmp_path: Path):
         tmp_path, stem="shifted_eis", extra_shift=24
     )
     with pytest.warns(UserWarning, match="resynchronized"):
-        sig = CH650FImpedanceSpectrum.from_bin(bin_path)
+        sig = CHI650FImpedanceSpectrum.from_bin(bin_path)
     np.testing.assert_allclose(sig.z_real, expected[:, 2], rtol=1e-7)
 
 
@@ -335,25 +335,25 @@ def test_collections_mixed_inputs_folder_and_plotting(tmp_path: Path):
     cv_bin, cv_txt, _, _ = _make_cv_bin_and_txt(eis_dir, stem="cell_b")
 
     # Mixed .bin + .txt with duplicate stem deduplication
-    eis_mixed = CH650FEIS.from_exported_files([eis_bin, eis_txt, eis_bin])
+    eis_mixed = CHI650FEIS.from_exported_files([eis_bin, eis_txt, eis_bin])
     assert eis_mixed.signal_names == ["cell_a", "cell_a(1)", "cell_a(2)"]
     assert len(eis_mixed.metadata) == 3
     summary_df = eis_mixed.summary()
     assert list(summary_df["source_format"]) == ["bin", "txt", "bin"]
 
     # Dict mapping with custom labels
-    eis_dict = CH650FEIS.from_files({eis_bin: "Raw", eis_txt: "Exported"}, name="Compare")
+    eis_dict = CHI650FEIS.from_files({eis_bin: "Raw", eis_txt: "Exported"}, name="Compare")
     assert eis_dict.name == "Compare"
     assert eis_dict.signal_names == ["Raw", "Exported"]
 
     # Folder scanning skips mismatched techniques cleanly
-    eis_folder = CH650FEIS.from_folder(eis_dir, pattern="*.bin")
+    eis_folder = CHI650FEIS.from_folder(eis_dir, pattern="*.bin")
     assert eis_folder.signal_names == ["cell_a"]
-    cv_folder = CH650FCV.from_folder(eis_dir, pattern="*.bin")
+    cv_folder = CHI650FCV.from_folder(eis_dir, pattern="*.bin")
     assert cv_folder.signal_names == ["cell_b"]
 
     with pytest.raises(ValueError, match="EIS"):
-        CH650FEIS.from_folder(eis_dir, pattern="*.bin", only_matching_technique=False)
+        CHI650FEIS.from_folder(eis_dir, pattern="*.bin", only_matching_technique=False)
 
     # Plotting EIS
     fig, _ = eis_mixed.plot_nyquist()
@@ -362,14 +362,14 @@ def test_collections_mixed_inputs_folder_and_plotting(tmp_path: Path):
     plt.close(fig)
 
     # Plotting CV & active segments
-    cv_mixed = CH650FCV.from_exported_files([cv_bin, cv_txt])
+    cv_mixed = CHI650FCV.from_exported_files([cv_bin, cv_txt])
     cv_mixed.set_active_segments([1, 2])
     for mode in (0, 1, 2):
         fig, _ = cv_mixed.plot(mode=mode)
         plt.close(fig)
 
     # Empty collection should not crash
-    empty_cv = CH650FCV()
+    empty_cv = CHI650FCV()
     assert empty_cv.summary().empty
 
 
@@ -378,30 +378,30 @@ def test_error_handling_and_validation(tmp_path: Path):
     cv_bin, _, _, _ = _make_cv_bin_and_txt(tmp_path, stem="cv_only")
 
     with pytest.raises(ValueError, match="does not exist"):
-        ch650f.read_file(tmp_path / "missing.bin")
+        chi650f.read_file(tmp_path / "missing.bin")
 
     bad_ext = tmp_path / "data.csv"
     bad_ext.write_text("a,b\n1,2\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Unsupported CHI650F file extension"):
-        ch650f.read_file(bad_ext)
+        chi650f.read_file(bad_ext)
 
     bad_magic = tmp_path / "bad_magic.bin"
     bad_magic.write_bytes(b"\x00" * 2000)
     with pytest.raises(ValueError, match="magic"):
-        ch650f.read_bin(bad_magic)
+        chi650f.read_bin(bad_magic)
 
     corrupted = tmp_path / "corrupted.bin"
     raw = bytearray(eis_bin.read_bytes())
     raw = raw[:-4]  # break payload length invariant
     corrupted.write_bytes(bytes(raw))
     with pytest.raises(ValueError, match="self-check failed"):
-        ch650f.read_bin(corrupted)
+        chi650f.read_bin(corrupted)
 
     with pytest.raises(ValueError, match="expected 'CV'"):
-        CH650FVoltammegram.from_file(eis_bin)
+        CHI650FVoltammegram.from_file(eis_bin)
     with pytest.raises(ValueError, match="expected 'EIS'"):
-        CH650FImpedanceSpectrum.from_file(cv_bin)
+        CHI650FImpedanceSpectrum.from_file(cv_bin)
     with pytest.raises(ValueError, match="Expected a .bin file"):
-        CH650FEIS.from_bin(eis_txt)
+        CHI650FEIS.from_bin(eis_txt)
     with pytest.raises(ValueError, match="Expected a .txt file"):
-        CH650FEIS.from_txt(eis_bin)
+        CHI650FEIS.from_txt(eis_bin)

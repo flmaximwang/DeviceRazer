@@ -42,7 +42,7 @@ clearer:
 from dvrazer import MultiWellPlate, ContinuousSignal1D, Signal1DCollection
 from dvrazer.instruments import (
     ChemStChrom, CaryAbsSpecCollection, chi660eCV, chi660eEIS,
-    CH650FCV, CH650FEIS, ch650f,
+    CHI650FCV, CHI650FEIS, chi650f,
     Unicorn5Chrom, Unicorn7Project, Unicorn7Chrom,
     SoftMaxPro_Project, SoftMaxPro_Protocol,
     Nanodrop2000Workbook, MultiWellPlateFC,

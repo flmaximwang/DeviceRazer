@@ -37,7 +37,7 @@ _TECH_SPECS: dict[str, tuple[int, int]] = {
 
 
 @dataclass(frozen=True, slots=True)
-class ParsedCH650FData:
+class ParsedCHI650FData:
     """内部解析结果容器: 统一 `.bin` 与 `.txt` 解码输出。"""
 
     technique: str
@@ -184,7 +184,7 @@ def _format_model_name(model_num: int) -> str:
     return f"CHI{model_num}"
 
 
-def parse_chi_bin(path: str | Path) -> ParsedCH650FData:
+def parse_chi_bin(path: str | Path) -> ParsedCHI650FData:
     """解析单个 CHI650F ``.bin`` 文件 (支持 ``IMP``/EIS 与 ``CV``)。"""
     file_path = Path(path)
     if not file_path.is_file():
@@ -318,7 +318,7 @@ def parse_chi_bin(path: str | Path) -> ParsedCH650FData:
             "source_path": str(file_path),
             "parameters": params,
         }
-        return ParsedCH650FData(
+        return ParsedCHI650FData(
             technique="EIS",
             short_tech=short_tech,
             long_tech=long_tech,
@@ -377,7 +377,7 @@ def parse_chi_bin(path: str | Path) -> ParsedCH650FData:
         "source_path": str(file_path),
         "parameters": params,
     }
-    return ParsedCH650FData(
+    return ParsedCHI650FData(
         technique="CV",
         short_tech=short_tech,
         long_tech=long_tech,

@@ -19,14 +19,14 @@ from ....abstract.signal_1d_collection import (
     Signal1DPlotArgs,
 )
 from ....concrete.voltammetry import Voltammegram, VoltammegramCollection
-from ._bin import ParsedCH650FData, parse_chi_bin
+from ._bin import ParsedCHI650FData, parse_chi_bin
 from ._txt import parse_chi_txt
 from .eis import _deduplicate_names, _normalize_path_inputs
 
 
 def _parse_cv_path(
     path: Path, encoding: str | None = None, forced_format: str | None = None
-) -> ParsedCH650FData:
+) -> ParsedCHI650FData:
     suffix = path.suffix.lower()
     if forced_format == "bin" or (forced_format is None and suffix == ".bin"):
         if suffix != ".bin" and forced_format == "bin":
@@ -48,13 +48,13 @@ def _parse_cv_path(
     return parsed
 
 
-class CH650FVoltammegram(Voltammegram):
+class CHI650FVoltammegram(Voltammegram):
     """单个 CHI650F 循环伏安 (CV) 信号, 附带扫描参数与元数据。"""
 
     def __init__(
         self,
         data: pd.DataFrame,
-        name: str = "CH650F Voltammegram",
+        name: str = "CHI650F Voltammegram",
         metadata: dict[str, Any] | None = None,
     ):
         super().__init__(data=data, name=name)
@@ -63,7 +63,7 @@ class CH650FVoltammegram(Voltammegram):
     @classmethod
     def from_bin(
         cls, path: str | Path, name: str | None = None
-    ) -> CH650FVoltammegram:
+    ) -> CHI650FVoltammegram:
         file_path = Path(path)
         parsed = _parse_cv_path(file_path, forced_format="bin")
         return cls(
@@ -75,7 +75,7 @@ class CH650FVoltammegram(Voltammegram):
     @classmethod
     def from_txt(
         cls, path: str | Path, name: str | None = None, encoding: str | None = None
-    ) -> CH650FVoltammegram:
+    ) -> CHI650FVoltammegram:
         file_path = Path(path)
         parsed = _parse_cv_path(file_path, encoding=encoding, forced_format="txt")
         return cls(
@@ -87,7 +87,7 @@ class CH650FVoltammegram(Voltammegram):
     @classmethod
     def from_file(
         cls, path: str | Path, name: str | None = None, encoding: str | None = None
-    ) -> CH650FVoltammegram:
+    ) -> CHI650FVoltammegram:
         file_path = Path(path)
         parsed = _parse_cv_path(file_path, encoding=encoding)
         return cls(
@@ -163,23 +163,23 @@ class CH650FVoltammegram(Voltammegram):
 
 
 @dataclass(slots=True)
-class CH650FCVPlotArgs(Signal1DPlotArgs):
+class CHI650FCVPlotArgs(Signal1DPlotArgs):
     """CHI650F CV 绘图默认参数。"""
 
     mode: int = 0
     ax_size: tuple[float, float] | None = (8, 6)
 
 
-class CH650FCV(VoltammegramCollection):
+class CHI650FCV(VoltammegramCollection):
     """CHI650F 循环伏安 (CV) 信号集合, 支持 ``.bin`` 与 ``.txt`` 混合批量导入。"""
 
     def __init__(
         self,
-        signals: list[CH650FVoltammegram] | None = None,
-        name: str = "CH650F CV",
+        signals: list[CHI650FVoltammegram] | None = None,
+        name: str = "CHI650F CV",
         visible_signal_names: list[str] | None = None,
         description_annotations: list[ContDescAnno] | None = None,
-        plot_args: CH650FCVPlotArgs | None = None,
+        plot_args: CHI650FCVPlotArgs | None = None,
     ):
         sig_list = list(signals) if signals is not None else []
         if description_annotations is None:
@@ -205,7 +205,7 @@ class CH650FCV(VoltammegramCollection):
             name=name,
             description_annotations=description_annotations,
             visible_signal_names=visible_signal_names,
-            plot_args=plot_args if plot_args is not None else CH650FCVPlotArgs(),
+            plot_args=plot_args if plot_args is not None else CHI650FCVPlotArgs(),
         )
         self.set_default_annotations()
 
@@ -297,13 +297,13 @@ class CH650FCV(VoltammegramCollection):
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
         encoding: str | None = None,
-    ) -> CH650FCV:
+    ) -> CHI650FCV:
         path_list, name_list = _normalize_path_inputs(paths)
         signals = [
-            CH650FVoltammegram.from_file(p, name=sig_name, encoding=encoding)
+            CHI650FVoltammegram.from_file(p, name=sig_name, encoding=encoding)
             for p, sig_name in zip(path_list, name_list)
         ]
-        return cls(signals=signals, name=name or "CH650F CV")
+        return cls(signals=signals, name=name or "CHI650F CV")
 
     @classmethod
     def from_files(
@@ -311,7 +311,7 @@ class CH650FCV(VoltammegramCollection):
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
         encoding: str | None = None,
-    ) -> CH650FCV:
+    ) -> CHI650FCV:
         return cls.from_exported_files(paths=paths, name=name, encoding=encoding)
 
     @classmethod
@@ -319,13 +319,13 @@ class CH650FCV(VoltammegramCollection):
         cls,
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
-    ) -> CH650FCV:
+    ) -> CHI650FCV:
         path_list, name_list = _normalize_path_inputs(paths)
         signals = [
-            CH650FVoltammegram.from_bin(p, name=sig_name)
+            CHI650FVoltammegram.from_bin(p, name=sig_name)
             for p, sig_name in zip(path_list, name_list)
         ]
-        return cls(signals=signals, name=name or "CH650F CV")
+        return cls(signals=signals, name=name or "CHI650F CV")
 
     @classmethod
     def from_txt(
@@ -333,13 +333,13 @@ class CH650FCV(VoltammegramCollection):
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
         encoding: str | None = None,
-    ) -> CH650FCV:
+    ) -> CHI650FCV:
         path_list, name_list = _normalize_path_inputs(paths)
         signals = [
-            CH650FVoltammegram.from_txt(p, name=sig_name, encoding=encoding)
+            CHI650FVoltammegram.from_txt(p, name=sig_name, encoding=encoding)
             for p, sig_name in zip(path_list, name_list)
         ]
-        return cls(signals=signals, name=name or "CH650F CV")
+        return cls(signals=signals, name=name or "CHI650F CV")
 
     @classmethod
     def from_folder(
@@ -349,7 +349,7 @@ class CH650FCV(VoltammegramCollection):
         name: str | None = None,
         encoding: str | None = None,
         only_matching_technique: bool = True,
-    ) -> CH650FCV:
+    ) -> CHI650FCV:
         folder_path = Path(folder)
         if not folder_path.is_dir():
             raise ValueError(f"Folder does not exist: {folder_path}")
@@ -358,9 +358,9 @@ class CH650FCV(VoltammegramCollection):
         if not candidates:
             raise ValueError(f"No files matching {pattern!r} found in {folder_path}.")
 
-        signals: list[CH650FVoltammegram] = []
+        signals: list[CHI650FVoltammegram] = []
         raw_names: list[str] = []
-        parsed_items: list[ParsedCH650FData] = []
+        parsed_items: list[ParsedCHI650FData] = []
         for file_path in candidates:
             suffix = file_path.suffix.lower()
             if suffix == ".bin":
@@ -389,7 +389,7 @@ class CH650FCV(VoltammegramCollection):
 
         for parsed, sig_name in zip(parsed_items, _deduplicate_names(raw_names)):
             signals.append(
-                CH650FVoltammegram(
+                CHI650FVoltammegram(
                     data=parsed.data,
                     name=sig_name,
                     metadata=parsed.metadata,

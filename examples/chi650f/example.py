@@ -3,12 +3,12 @@ CH Instruments CHI650F binary (.bin) and text (.txt) example
 =============================================================
 
 Generates synthetic CHI650F EIS (IMP) and CV (.bin) files in a temporary
-directory, loads them via ``CH650FEIS`` and ``CH650FCV``, prints parameter
+directory, loads them via ``CHI650FEIS`` and ``CHI650FCV``, prints parameter
 summaries, and saves Nyquist and CV plots next to this script.
 
 Usage::
 
-    python examples/ch650f/example.py
+    python examples/chi650f/example.py
 """
 
 from pathlib import Path
@@ -20,8 +20,8 @@ import matplotlib
 matplotlib.use("Agg")
 import numpy as np
 
-from dvrazer.instruments import CH650FCV, CH650FEIS, ch650f
-from dvrazer.instruments.CH_Instruments.ch650f._bin import (
+from dvrazer.instruments import CHI650FCV, CHI650FEIS, chi650f
+from dvrazer.instruments.CH_Instruments.chi650f._bin import (
     CHI_BIN_MAGIC,
     reconstruct_cv_potentials,
 )
@@ -139,15 +139,15 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         eis_file, cv_file = _write_synthetic_files(Path(tmp))
 
-        single = ch650f.read_file(eis_file)
+        single = chi650f.read_file(eis_file)
         print(f"Loaded {single.name} ({single.technique}) at {single.timestamp}")
 
-        eis = CH650FEIS.from_bin([eis_file], name="CHI650F EIS")
+        eis = CHI650FEIS.from_bin([eis_file], name="CHI650F EIS")
         print(eis.summary())
         fig_eis, _ = eis.plot_nyquist()
         fig_eis.savefig(out_dir / "example_eis.png", dpi=150, bbox_inches="tight")
 
-        cv = CH650FCV.from_bin([cv_file], name="CHI650F CV")
+        cv = CHI650FCV.from_bin([cv_file], name="CHI650F CV")
         print(cv.summary())
         cv.set_active_segments([1, 2])
         fig_cv, _ = cv.plot(mode=0)

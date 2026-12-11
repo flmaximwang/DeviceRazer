@@ -53,7 +53,7 @@ New here? Start with [Getting started](getting-started.md).
 | [SoftMax Pro](instruments/softmax-pro.md) | Molecular Devices plate-reader data and post-processing |
 | [NanoDrop 2000](instruments/nanodrop2000.md) | Thermo Fisher NanoDrop 2000 TSV exports |
 | [CHI660E](instruments/chi660e.md) | CH Instruments electrochemical workstation |
-| [CHI650F](instruments/ch650f.md) | CH Instruments CHI650F binary (`.bin`) and `.txt` exports |
+| [CHI650F](instruments/chi650f.md) | CH Instruments CHI650F binary (`.bin`) and `.txt` exports |
 | [Multiskan FC](instruments/multiscan-fc.md) | Thermo Fisher Multiskan FC plate-reader exports |
 
 ### Development

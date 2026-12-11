@@ -19,9 +19,9 @@ class, which is also re-exported from `dvrazer.instruments` (see
 | Agilent Cary WinUV (Cary 100/300) "Scan" CSV | `dvrazer.instruments.Agilent.cary_winuv` | `CaryAbsSpecCollection.from_csv(path, name=None, optical_path_length_mm=10)` | `CaryAbsSpecCollection` of `CaryAbsSpec` |
 | CH Instruments CHI660E — CV | `dvrazer.instruments.CH_Instruments.chi660e` | `chi660eCV.from_exported_files(paths, name="CV")` | `VoltammegramCollection` |
 | CH Instruments CHI660E — EIS | same module | `chi660eEIS.from_exported_files(paths, name=...)` | `ImpedanceSpectrumCollection` |
-| CH Instruments CHI650F — CV (`.bin` / `.txt`) | `dvrazer.instruments.CH_Instruments.ch650f` | `CH650FCV.from_exported_files(paths, name=None)`, `CH650FCV.from_folder(dir)` | `CH650FCV` (`VoltammegramCollection` of `CH650FVoltammegram`) |
-| CH Instruments CHI650F — EIS (`.bin` / `.txt`) | same module | `CH650FEIS.from_exported_files(paths, name=None)`, `CH650FEIS.from_folder(dir)` | `CH650FEIS` (`ImpedanceSpectrumCollection` of `CH650FImpedanceSpectrum`) |
-| CH Instruments CHI650F — auto-dispatch | same module | `ch650f.read_file(path)` / `read_bin(path)` / `read_txt(path)` | `CH650FImpedanceSpectrum` or `CH650FVoltammegram` |
+| CH Instruments CHI650F — CV (`.bin` / `.txt`) | `dvrazer.instruments.CH_Instruments.chi650f` | `CHI650FCV.from_exported_files(paths, name=None)`, `CHI650FCV.from_folder(dir)` | `CHI650FCV` (`VoltammegramCollection` of `CHI650FVoltammegram`) |
+| CH Instruments CHI650F — EIS (`.bin` / `.txt`) | same module | `CHI650FEIS.from_exported_files(paths, name=None)`, `CHI650FEIS.from_folder(dir)` | `CHI650FEIS` (`ImpedanceSpectrumCollection` of `CHI650FImpedanceSpectrum`) |
+| CH Instruments CHI650F — auto-dispatch | same module | `chi650f.read_file(path)` / `read_bin(path)` / `read_txt(path)` | `CHI650FImpedanceSpectrum` or `CHI650FVoltammegram` |
 | ÄKTA / Unicorn 5 | `dvrazer.instruments.GE_Heathcare.unicorn5` (or `...Cytiva.unicorn5`, re-export) | `Unicorn5Chrom.from_xls(path)`, `Unicorn5Chrom.from_asc(path, names=None)` | `Chrom` |
 | ÄKTA / Unicorn 7 | `dvrazer.instruments.GE_Heathcare.unicorn7` (or `...Cytiva.unicorn7`, re-export) | `Unicorn7Project.read_txt(path, name=None)`; `Unicorn7Chrom.from_txt(path, name=None)` is an alias | **`list[Chrom]`**, one per `Chrom.N` in the file, named `<stem>_<N>` |
 | Molecular Devices SoftMax Pro | `dvrazer.instruments.MolecularDevices` | `SoftMaxPro_Project.read_txt(path)` | `SoftMaxPro_Project` (plates + groups) |
@@ -162,7 +162,7 @@ fig, ax, fit, table = plate.calibration_and_measurement(
 ### Electrochemistry (CHI660E, CHI650F)
 
 ```python
-from dvrazer.instruments import CH650FCV, CH650FEIS, ch650f, chi660eCV, chi660eEIS
+from dvrazer.instruments import CHI650FCV, CHI650FEIS, chi650f, chi660eCV, chi660eEIS
 
 cv = chi660eCV.from_exported_files({"run1.txt": "pH 7", "run2.txt": "pH 5"})  # dict → custom names
 cv.set_default_annotations(); fig, ax = cv.plot()
@@ -171,11 +171,11 @@ eis = chi660eEIS.from_exported_files(["cell.txt"])
 fig, ax = eis.plot_nyquist(); fig, axes = eis.plot_bode()
 
 # CHI650F: reads native .bin (with full metadata/params) or .txt, or mixed batches
-eis650 = CH650FEIS.from_exported_files(["cell.bin", "cell_ref.txt"])
+eis650 = CHI650FEIS.from_exported_files(["cell.bin", "cell_ref.txt"])
 eis650.summary(); fig, ax = eis650.plot_nyquist()
-cv650 = CH650FCV.from_folder("data/", pattern="*.bin")
+cv650 = CHI650FCV.from_folder("data/", pattern="*.bin")
 cv650.set_active_segments([1, 2]); fig, ax = cv650.plot()
-sig = ch650f.read_file("cell.bin")  # returns CH650FImpedanceSpectrum or CH650FVoltammegram
+sig = chi650f.read_file("cell.bin")  # returns CHI650FImpedanceSpectrum or CHI650FVoltammegram
 ```
 
 A list of paths names signals by file basename (duplicates de-duplicated).

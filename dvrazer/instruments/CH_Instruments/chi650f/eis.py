@@ -16,7 +16,7 @@ from ....concrete.impedance_spectroscopy import (
     ImpedanceSpectrum,
     ImpedanceSpectrumCollection,
 )
-from ._bin import ParsedCH650FData, parse_chi_bin
+from ._bin import ParsedCHI650FData, parse_chi_bin
 from ._txt import parse_chi_txt
 
 
@@ -66,7 +66,7 @@ def _normalize_path_inputs(
 
 def _parse_eis_path(
     path: Path, encoding: str | None = None, forced_format: str | None = None
-) -> ParsedCH650FData:
+) -> ParsedCHI650FData:
     suffix = path.suffix.lower()
     if forced_format == "bin" or (forced_format is None and suffix == ".bin"):
         if suffix != ".bin" and forced_format == "bin":
@@ -88,13 +88,13 @@ def _parse_eis_path(
     return parsed
 
 
-class CH650FImpedanceSpectrum(ImpedanceSpectrum):
+class CHI650FImpedanceSpectrum(ImpedanceSpectrum):
     """单个 CHI650F EIS (``IMP``) 阻抗谱信号, 附带仪器元数据与参数。"""
 
     def __init__(
         self,
         data: pd.DataFrame,
-        name: str = "CH650F Impedance Spectrum",
+        name: str = "CHI650F Impedance Spectrum",
         metadata: dict[str, Any] | None = None,
     ):
         super().__init__(data=data, name=name)
@@ -103,7 +103,7 @@ class CH650FImpedanceSpectrum(ImpedanceSpectrum):
     @classmethod
     def from_bin(
         cls, path: str | Path, name: str | None = None
-    ) -> CH650FImpedanceSpectrum:
+    ) -> CHI650FImpedanceSpectrum:
         file_path = Path(path)
         parsed = _parse_eis_path(file_path, forced_format="bin")
         return cls(
@@ -115,7 +115,7 @@ class CH650FImpedanceSpectrum(ImpedanceSpectrum):
     @classmethod
     def from_txt(
         cls, path: str | Path, name: str | None = None, encoding: str | None = None
-    ) -> CH650FImpedanceSpectrum:
+    ) -> CHI650FImpedanceSpectrum:
         file_path = Path(path)
         parsed = _parse_eis_path(file_path, encoding=encoding, forced_format="txt")
         return cls(
@@ -127,7 +127,7 @@ class CH650FImpedanceSpectrum(ImpedanceSpectrum):
     @classmethod
     def from_file(
         cls, path: str | Path, name: str | None = None, encoding: str | None = None
-    ) -> CH650FImpedanceSpectrum:
+    ) -> CHI650FImpedanceSpectrum:
         file_path = Path(path)
         parsed = _parse_eis_path(file_path, encoding=encoding)
         return cls(
@@ -188,16 +188,16 @@ class CH650FImpedanceSpectrum(ImpedanceSpectrum):
         return df
 
 
-class CH650FEIS(ImpedanceSpectrumCollection):
+class CHI650FEIS(ImpedanceSpectrumCollection):
     """CHI650F EIS (``IMP``) 阻抗谱集合, 支持 ``.bin`` 与 ``.txt`` 混合批量导入。"""
 
     def __init__(
         self,
-        signals: list[CH650FImpedanceSpectrum] | None = None,
-        name: str = "CH650F EIS",
+        signals: list[CHI650FImpedanceSpectrum] | None = None,
+        name: str = "CHI650F EIS",
     ):
         super().__init__(signals=signals or [], name=name)
-        self.signal_type = CH650FImpedanceSpectrum
+        self.signal_type = CHI650FImpedanceSpectrum
         self.name = name
 
     @property
@@ -251,13 +251,13 @@ class CH650FEIS(ImpedanceSpectrumCollection):
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
         encoding: str | None = None,
-    ) -> CH650FEIS:
+    ) -> CHI650FEIS:
         path_list, name_list = _normalize_path_inputs(paths)
         signals = [
-            CH650FImpedanceSpectrum.from_file(p, name=sig_name, encoding=encoding)
+            CHI650FImpedanceSpectrum.from_file(p, name=sig_name, encoding=encoding)
             for p, sig_name in zip(path_list, name_list)
         ]
-        return cls(signals=signals, name=name or "CH650F EIS")
+        return cls(signals=signals, name=name or "CHI650F EIS")
 
     @classmethod
     def from_files(
@@ -265,7 +265,7 @@ class CH650FEIS(ImpedanceSpectrumCollection):
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
         encoding: str | None = None,
-    ) -> CH650FEIS:
+    ) -> CHI650FEIS:
         return cls.from_exported_files(paths=paths, name=name, encoding=encoding)
 
     @classmethod
@@ -273,13 +273,13 @@ class CH650FEIS(ImpedanceSpectrumCollection):
         cls,
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
-    ) -> CH650FEIS:
+    ) -> CHI650FEIS:
         path_list, name_list = _normalize_path_inputs(paths)
         signals = [
-            CH650FImpedanceSpectrum.from_bin(p, name=sig_name)
+            CHI650FImpedanceSpectrum.from_bin(p, name=sig_name)
             for p, sig_name in zip(path_list, name_list)
         ]
-        return cls(signals=signals, name=name or "CH650F EIS")
+        return cls(signals=signals, name=name or "CHI650F EIS")
 
     @classmethod
     def from_txt(
@@ -287,13 +287,13 @@ class CH650FEIS(ImpedanceSpectrumCollection):
         paths: str | Path | Sequence[str | Path] | Mapping[str | Path, str],
         name: str | None = None,
         encoding: str | None = None,
-    ) -> CH650FEIS:
+    ) -> CHI650FEIS:
         path_list, name_list = _normalize_path_inputs(paths)
         signals = [
-            CH650FImpedanceSpectrum.from_txt(p, name=sig_name, encoding=encoding)
+            CHI650FImpedanceSpectrum.from_txt(p, name=sig_name, encoding=encoding)
             for p, sig_name in zip(path_list, name_list)
         ]
-        return cls(signals=signals, name=name or "CH650F EIS")
+        return cls(signals=signals, name=name or "CHI650F EIS")
 
     @classmethod
     def from_folder(
@@ -303,7 +303,7 @@ class CH650FEIS(ImpedanceSpectrumCollection):
         name: str | None = None,
         encoding: str | None = None,
         only_matching_technique: bool = True,
-    ) -> CH650FEIS:
+    ) -> CHI650FEIS:
         folder_path = Path(folder)
         if not folder_path.is_dir():
             raise ValueError(f"Folder does not exist: {folder_path}")
@@ -312,9 +312,9 @@ class CH650FEIS(ImpedanceSpectrumCollection):
         if not candidates:
             raise ValueError(f"No files matching {pattern!r} found in {folder_path}.")
 
-        signals: list[CH650FImpedanceSpectrum] = []
+        signals: list[CHI650FImpedanceSpectrum] = []
         raw_names: list[str] = []
-        parsed_items: list[ParsedCH650FData] = []
+        parsed_items: list[ParsedCHI650FData] = []
         for file_path in candidates:
             suffix = file_path.suffix.lower()
             if suffix == ".bin":
@@ -343,7 +343,7 @@ class CH650FEIS(ImpedanceSpectrumCollection):
 
         for parsed, sig_name in zip(parsed_items, _deduplicate_names(raw_names)):
             signals.append(
-                CH650FImpedanceSpectrum(
+                CHI650FImpedanceSpectrum(
                     data=parsed.data,
                     name=sig_name,
                     metadata=parsed.metadata,

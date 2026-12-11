@@ -2,7 +2,7 @@
 CH Instruments CHI650F ``.txt`` 导出文件解析器 (EIS / CV)
 =============================================================
 
-与 ``_bin.py`` 输出一致的 :class:`ParsedCH650FData` 结构, 在解析测量数据表的同时
+与 ``_bin.py`` 输出一致的 :class:`ParsedCHI650FData` 结构, 在解析测量数据表的同时
 提取时间戳、仪器型号、Header/Note 与完整实验参数。
 """
 
@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ._bin import ParsedCH650FData, assign_cv_segments
+from ._bin import ParsedCHI650FData, assign_cv_segments
 
 
 def _read_text_with_fallback(path: Path, encoding: str | None = None) -> str:
@@ -59,7 +59,7 @@ def _parse_int(value: str | None) -> int | None:
     return int(round(num)) if num is not None else None
 
 
-def parse_chi_txt(path: str | Path, encoding: str | None = None) -> ParsedCH650FData:
+def parse_chi_txt(path: str | Path, encoding: str | None = None) -> ParsedCHI650FData:
     """解析单个 CHI650F ``.txt`` 导出文件 (支持 EIS 与 CV)。"""
     file_path = Path(path)
     if not file_path.is_file():
@@ -173,7 +173,7 @@ def parse_chi_txt(path: str | Path, encoding: str | None = None) -> ParsedCH650F
             "source_path": str(file_path),
             "parameters": params,
         }
-        return ParsedCH650FData(
+        return ParsedCHI650FData(
             technique="EIS",
             short_tech="IMP",
             long_tech=metadata["long_tech"],
@@ -227,7 +227,7 @@ def parse_chi_txt(path: str | Path, encoding: str | None = None) -> ParsedCH650F
         "source_path": str(file_path),
         "parameters": params,
     }
-    return ParsedCH650FData(
+    return ParsedCHI650FData(
         technique="CV",
         short_tech="CV",
         long_tech=metadata["long_tech"],
