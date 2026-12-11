@@ -39,8 +39,15 @@ from .voltammetry import (
     VoltammegramPlotArgs,
 )
 from .impedance_spectroscopy import (
+    EquivalentCircuit,
+    ImpedancePlotArgs,
     ImpedanceSpectrum,
     ImpedanceSpectrumCollection,
+    draw_circuit,
+    inset_circuit,
+    normalize_circuit_code,
+    parse_circuit,
+    plot_circuit,
 )
 from .multi_well_plates import MultiWellPlate, MultiWellPlateSeries
 
@@ -65,8 +72,15 @@ __all__ = [
     "VoltammegramPlotArgs",
     "VoltammegramCollection",
     # impedance spectroscopy
+    "ImpedancePlotArgs",
     "ImpedanceSpectrum",
     "ImpedanceSpectrumCollection",
+    "EquivalentCircuit",
+    "normalize_circuit_code",
+    "parse_circuit",
+    "draw_circuit",
+    "plot_circuit",
+    "inset_circuit",
     # multi-well plates
     "MultiWellPlate",
     "MultiWellPlateSeries",

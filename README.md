@@ -26,8 +26,8 @@ across instruments.
 pip install git+https://github.com/flmaximwang/DVRazer.git
 ```
 
-Requirements: Python ≥ 3.11, `numpy`, `pandas`, `matplotlib`, `scipy`,
-`scikit-learn`, `impedance`, `python-calamine` and `xlrd`. `xlrd` is the Excel
+Requirements: Python ≥ 3.12, `numpy`, `pandas`, `matplotlib`, `scipy`,
+`scikit-learn`, `pyimpspec`, `schemdraw`, `python-calamine` and `xlrd`. `xlrd` is the Excel
 engine that reads the Unicorn 5 `.xls` exports (the parser calls
 `pandas.read_excel` on them).
 

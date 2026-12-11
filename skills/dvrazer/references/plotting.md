@@ -115,9 +115,15 @@ With `ax_size = None` (default) matplotlib sizes the figure and
   (`text_shift` is in normalised units).
 - Signals with a std column (from averaging) automatically get a shaded
   ±std band.
-- `ImpedanceSpectrumCollection.plot_nyquist(real_limit, imag_limit, scale)`
+- `ImpedanceSpectrumCollection.plot_nyquist(real_limit, imag_limit, scale, circuit=...)`
   and `.plot_bode(freq_limit, mag_limit, phase_limit, direction)` use normal
-  matplotlib axes (not the [0, 1] system).
+  matplotlib axes (not the [0, 1] system); passing `circuit=` embeds an
+  equivalent-circuit diagram inset via `inset_circuit`. Standalone schematics
+  use `plot_circuit(circuit)` / `draw_circuit(circuit)` (supports Boukamp CDC
+  like `"R(Q[RW])"` or `impedance`-style `"R0-p(R1,CPE1)"` and `FitResult`
+  parameter labels), while advanced fitting/DRT/KK/Z-HIT delegate to
+  `pyimpspec` via `sig.fit_circuit()`, `sig.kramers_kronig()`,
+  `sig.calculate_drt()`, `sig.zhit()`, `sig.plot_fit()`, `sig.plot_drt()`.
 - `MultiWellPlate.calibration_and_measurement(...)` and
   `SoftMaxPro_Protocol.plot_standard_curve(groups=...)` draw standard curves
   directly.

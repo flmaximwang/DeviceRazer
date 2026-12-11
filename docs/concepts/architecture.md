@@ -32,7 +32,11 @@ dvrazer/
 │   ├── chromatography.py      # chromatography (Chrom, ChromSig, ChromLog)
 │   ├── kinetics.py            # kinetics (KineticCurve)
 │   ├── voltammetry.py         # voltammetry (Voltammegram)
-│   ├── impedance_spectroscopy.py # impedance spectroscopy (ImpedanceSpectrum)
+│   ├── impedance_spectroscopy/ # EIS package (ImpedanceSpectrum, EquivalentCircuit, circuit drawing)
+│   │   ├── __init__.py
+│   │   ├── spectrum.py        # ImpedanceSpectrum, ImpedanceSpectrumCollection, pyimpspec bridge
+│   │   ├── circuit.py         # EquivalentCircuit, CDC & impedance-style parser, simulation
+│   │   └── draw.py            # schemdraw circuit diagrams (draw_circuit, plot_circuit, inset_circuit)
 │   └── multi_well_plates.py   # multi-well plates (MultiWellPlate, plate layouts)
 ├── instruments/       # instrument-specific data parsers
 │   ├── __init__.py            # flat-import entry point (re-exports parser types)
