@@ -63,3 +63,43 @@ def test_base_voltammegram_invalid_endpoint_mode():
     cv = _make_base_cv()
     with pytest.raises(ValueError):
         cv.plot(mode=0, show_endpoints="bad")
+
+
+def test_cv_negative_current_on_top_by_default_and_override():
+    cv = _make_base_cv()
+    assert cv.plot_args.invert_y is True
+
+    # Mode 0: negative y ticks appear visually above positive y ticks.
+    fig0, ax0 = cv.plot(mode=0)
+    assert ax0.get_ylim() == (1.0, 0.0)
+    assert ax0.yaxis_inverted()
+    fig0.canvas.draw()
+    ytick_positions = [
+        (float(tick.get_text()), tick.get_window_extent().y0)
+        for tick in ax0.get_yticklabels()
+        if tick.get_text()
+    ]
+    min_label, min_px_y = min(ytick_positions, key=lambda item: item[0])
+    max_label, max_px_y = max(ytick_positions, key=lambda item: item[0])
+    assert min_label < max_label
+    assert min_px_y > max_px_y
+    plt.close(fig0)
+
+    # Mode 1: primary and twin y-axes are both inverted.
+    fig1, axes1 = cv.plot(mode=1)
+    assert all(ax_i.get_ylim() == (1.0, 0.0) for ax_i in axes1)
+    plt.close(fig1)
+
+    # Mode 2: all subplots are inverted.
+    fig2, axes2 = cv.plot(mode=2)
+    for row in axes2:
+        for ax_i in row:
+            assert ax_i.get_ylim() == (1.0, 0.0)
+    plt.close(fig2)
+
+    # One-off override invert_y=False leaves plot_args.invert_y unchanged.
+    fig_up, ax_up = cv.plot(mode=0, invert_y=False)
+    assert ax_up.get_ylim() == (0.0, 1.0)
+    assert not ax_up.yaxis_inverted()
+    assert cv.plot_args.invert_y is True
+    plt.close(fig_up)

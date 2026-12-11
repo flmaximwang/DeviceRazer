@@ -33,7 +33,7 @@ fig, ax = cv.plot(mode=0)
 | `CHI650FEIS` (`chi650fEIS`) | Collection of EIS spectra with `from_exported_files`, `from_bin`, `from_txt`, `from_folder`, `summary()` | `ImpedanceSpectrumCollection` |
 | `CHI650FVoltammegram` | Single CV voltammogram with `potentials`, `currents`, `segments`, `segment_data()`, `metadata` | `Voltammegram` |
 | `CHI650FCV` (`chi650fCV`) | Collection of CV voltammograms with `from_exported_files`, `from_bin`, `from_txt`, `from_folder`, `set_active_segments()`, `summary()` | `VoltammegramCollection` |
-| `CHI650FCVPlotArgs` | Default plotting options for `CHI650F` CV (`mode=0`, `ax_size=(8, 6)`, `show_endpoints="both"`, `show_direction=False`) | `VoltammegramPlotArgs` |
+| `CHI650FCVPlotArgs` | Default plotting options for `CHI650F` CV (`mode=0`, `ax_size=(8, 6)`, `invert_y=True`, `show_endpoints="both"`, `show_direction=False`) | `VoltammegramPlotArgs` |
 | `read_file`, `read_bin`, `read_txt` | Single-file readers that dispatch on technique (`IMP` → EIS, `CV` → CV) | — |
 
 ## Binary format notes

@@ -66,6 +66,7 @@ class VoltammegramPlotArgs(Signal1DPlotArgs):
     show_endpoints: Literal["both", "start", "end"] | bool = "both"
     show_endpoints_legend: bool = True
     show_direction: bool = False
+    invert_y: bool = True
 
 
 class Voltammegram(SegmentedContinuousSignal1D):
@@ -244,7 +245,7 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
             plot_args=plot_args if plot_args is not None else VoltammegramPlotArgs(),
         )
         self._runtime_marker_opts: tuple[
-            Literal["both", "start", "end"] | Literal[False], bool, bool
+            Literal["both", "start", "end"] | Literal[False], bool, bool, bool
         ] | None = None
         self.set_default_annotations()
 
@@ -263,6 +264,7 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
         show_endpoints: Any,
         show_direction: bool,
         show_endpoints_legend: bool,
+        invert_y: bool,
     ):
         endpoint_mode = _normalize_endpoint_mode(show_endpoints)
         opts = (endpoint_mode, bool(show_direction))
@@ -274,6 +276,7 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
             endpoint_mode,
             bool(show_direction),
             bool(show_endpoints_legend),
+            bool(invert_y),
         )
         for sig in self.signals:
             if isinstance(sig, Voltammegram):
@@ -288,7 +291,7 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
 
     def _current_marker_opts(
         self,
-    ) -> tuple[Literal["both", "start", "end"] | Literal[False], bool, bool]:
+    ) -> tuple[Literal["both", "start", "end"] | Literal[False], bool, bool, bool]:
         if self._runtime_marker_opts is not None:
             return self._runtime_marker_opts
         return (
@@ -297,7 +300,15 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
             ),
             bool(getattr(self.plot_args, "show_direction", False)),
             bool(getattr(self.plot_args, "show_endpoints_legend", True)),
+            bool(getattr(self.plot_args, "invert_y", True)),
         )
+
+    @staticmethod
+    def _apply_axis_inversion(ax: plt.Axes, invert_y: bool) -> None:
+        if invert_y:
+            ax.set_ylim(1, 0)
+        else:
+            ax.set_ylim(0, 1)
 
     def _append_endpoint_legend(
         self,
@@ -349,23 +360,45 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
         )
 
     def plot_with_collection_annotations_at(self, ax: plt.Axes, **kwargs):
-        endpoint_mode, show_direction, show_legend = self._current_marker_opts()
-        with self._endpoint_plot_context(endpoint_mode, show_direction, show_legend):
+        endpoint_mode, show_direction, show_legend, invert_y = (
+            self._current_marker_opts()
+        )
+        with self._endpoint_plot_context(
+            endpoint_mode, show_direction, show_legend, invert_y
+        ):
             super().plot_with_collection_annotations_at(ax, **kwargs)
+        self._apply_axis_inversion(ax, invert_y)
         self._append_endpoint_legend(ax, endpoint_mode, show_legend)
 
     def plot_with_all_annotations(self, axis_shift, **kwargs):
-        endpoint_mode, show_direction, show_legend = self._current_marker_opts()
-        with self._endpoint_plot_context(endpoint_mode, show_direction, show_legend):
+        endpoint_mode, show_direction, show_legend, invert_y = (
+            self._current_marker_opts()
+        )
+        with self._endpoint_plot_context(
+            endpoint_mode, show_direction, show_legend, invert_y
+        ):
             fig, axes = super().plot_with_all_annotations(axis_shift, **kwargs)
+        for ax_i in axes:
+            self._apply_axis_inversion(ax_i, invert_y)
         if axes:
             self._append_endpoint_legend(axes[0], endpoint_mode, show_legend)
         return fig, axes
 
     def plot_separately(self, **kwargs):
-        endpoint_mode, show_direction, show_legend = self._current_marker_opts()
-        with self._endpoint_plot_context(endpoint_mode, show_direction, show_legend):
-            return super().plot_separately(**kwargs)
+        endpoint_mode, show_direction, show_legend, invert_y = (
+            self._current_marker_opts()
+        )
+        with self._endpoint_plot_context(
+            endpoint_mode, show_direction, show_legend, invert_y
+        ):
+            fig, axes = super().plot_separately(**kwargs)
+        if isinstance(axes, plt.Axes):
+            self._apply_axis_inversion(axes, invert_y)
+        else:
+            for row in axes:
+                for ax_i in row:
+                    self._apply_axis_inversion(ax_i, invert_y)
+        return fig, axes
 
     def plot(self, **kwargs):
         show_endpoints = kwargs.pop(
@@ -378,7 +411,10 @@ class VoltammegramCollection(ContinuousSignal1DCollection):
             "show_endpoints_legend",
             getattr(self.plot_args, "show_endpoints_legend", True),
         )
+        invert_y = kwargs.pop(
+            "invert_y", getattr(self.plot_args, "invert_y", True)
+        )
         with self._endpoint_plot_context(
-            show_endpoints, show_direction, show_endpoints_legend
+            show_endpoints, show_direction, show_endpoints_legend, invert_y
         ):
             return super().plot(**kwargs)
