@@ -32,6 +32,8 @@ from .chromatography import (
 )
 from .kinetics import KineticCurve, KineticCurveCollection
 from .voltammetry import (
+    CVPeakResult,
+    CVRedoxCoupleResult,
     Voltammegram,
     VoltammegramCollection,
     VoltammegramPlotArgs,
@@ -57,6 +59,8 @@ __all__ = [
     "KineticCurve",
     "KineticCurveCollection",
     # voltammetry
+    "CVPeakResult",
+    "CVRedoxCoupleResult",
     "Voltammegram",
     "VoltammegramPlotArgs",
     "VoltammegramCollection",
