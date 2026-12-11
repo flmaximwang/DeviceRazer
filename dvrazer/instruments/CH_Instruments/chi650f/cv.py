@@ -221,28 +221,51 @@ class CHI650FCV(VoltammegramCollection):
         }
 
     def set_active_segments(
-        self, segments: int | Iterable[int], update_value_limit: bool = True
+        self,
+        segments: str | int | Iterable[int],
+        update_value_limit: bool = True,
     ) -> None:
-        """为集合中的所有 CV 信号统一设置当前激活的扫描段 (Segment)。"""
-        seg_list = [segments] if isinstance(segments, int) else list(segments)
+        """为集合中的所有 CV 信号统一设置当前激活的扫描段 (Segment)。
+
+        ``segments`` 可以是 ``"all"``、单个 ``int`` 或 ``int`` 的可迭代对象。
+        """
+        if isinstance(segments, str):
+            if segments != "all":
+                raise ValueError("segments should be 'all', int or iterable of int")
+            seg_arg: str | list[int] = "all"
+        elif isinstance(segments, (int, np.integer)) and not isinstance(segments, bool):
+            seg_arg = [int(segments)]
+        elif isinstance(segments, Iterable) and not isinstance(
+            segments, (bytes, bytearray, dict)
+        ):
+            segment_list = list(segments)
+            if not all(
+                isinstance(seg, (int, np.integer)) and not isinstance(seg, bool)
+                for seg in segment_list
+            ):
+                raise ValueError("segments should be 'all', int or iterable of int")
+            seg_arg = [int(seg) for seg in segment_list]
+        else:
+            raise ValueError("segments should be 'all', int or iterable of int")
+
         for sig in self.signals:
-            sig.set_active_segments(seg_list, update_value_limit=update_value_limit)
-        if update_value_limit and self.signals:
-            mins = []
-            maxs = []
-            for sig in self.signals:
+            sig.set_active_segments(seg_arg, update_value_limit=update_value_limit)
+
+        if not (update_value_limit and self.signals):
+            return
+
+        mins: list[float] = []
+        maxs: list[float] = []
+        for sig in self.signals:
+            if sig.value_annotation.limit is not None:
+                sig.value_annotation.set_nice_ticks()
                 lim = sig.value_annotation.limit
-                if lim is not None:
-                    mins.append(lim[0])
-                    maxs.append(lim[1])
-            if mins and maxs:
-                val_min = min(mins)
-                val_max = max(maxs)
-                self.value_annotation.limit = (val_min, val_max)
-                space = (val_max - val_min) / 10
-                if space > 0:
-                    self.value_annotation.ticklabel_space_major = space
-                    self.value_annotation.ticklabel_space_minor = space / 5
+                mins.append(lim[0])
+                maxs.append(lim[1])
+        if not mins:
+            return
+        self.value_annotation.limit = (min(mins), max(maxs))
+        self.value_annotation.set_nice_ticks()
 
     def summary(self) -> pd.DataFrame:
         rows: list[dict[str, Any]] = []

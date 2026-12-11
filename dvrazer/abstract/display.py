@@ -28,6 +28,13 @@ _DEFAULT_MARGIN_CM: tuple[float, float, float, float] = (
     1.016,
 )
 
+#: Default interior gaps (cm) between subplots in ``mode=2``.  Used for the
+#: auto-measurement first pass and whenever ``wspace_cm`` / ``hspace_cm`` is
+#: left at ``None`` while the margins are already fixed (so no measurement
+#: happens any more).
+_DEFAULT_WSPACE_CM: float = 2.2
+_DEFAULT_HSPACE_CM: float = 1.6
+
 
 @dataclass(slots=True)
 class SignalPlotArgs:
@@ -112,6 +119,31 @@ class Signal1DPlotArgs(SignalPlotArgs):
         holds the title.  Individual sides can also be set with
         ``margin_left`` / ``margin_right`` / ``margin_bottom`` /
         ``margin_top``.
+    wspace_cm : float | None
+        Horizontal gap (cm) between subplot columns in ``mode=2``, measured
+        between the Axes data areas.  ``None`` (default): measured
+        automatically together with the margins on the first ``mode=2``
+        plot (or ``_DEFAULT_WSPACE_CM`` when the margins are already
+        fixed).  Only used when the grid has more than one column.
+    hspace_cm : float | None
+        Vertical gap (cm) between subplot rows in ``mode=2``.  ``None``
+        (default): measured automatically (or ``_DEFAULT_HSPACE_CM`` when
+        the margins are already fixed).  Only used when the grid has more
+        than one row.
+    align_value_limits : bool | None
+        How the value (y) limits are aligned across the collection:
+
+        - ``None`` (default): ``set_default_annotations()`` keeps every
+          signal's own ``value_annotation.limit``.  Mode 0 still *draws*
+          against the collection union scale (temporarily, without
+          mutating the signal annotations); modes 1 and 2 draw each
+          signal with its own limit.
+        - ``True``: ``set_default_annotations()`` also aligns every
+          signal's ``value_annotation.limit`` (and its nice tick spacing)
+          to the collection union — useful for a shared y scale in
+          mode 2.
+        - ``False``: never borrow the collection scale, not even in
+          mode 0; every mode uses the per-signal limits.
     """
 
     #: 0=overlaid, 1=twin y-axes, 2=faceted
@@ -119,6 +151,14 @@ class Signal1DPlotArgs(SignalPlotArgs):
     #: Figure margins (cm): (left, right, bottom, top).  None → auto-measured
     #: on the first plot() call and stored here afterwards.
     _margin: tuple[float, float, float, float] | None = None
+    #: Horizontal gap (cm) between subplot columns (mode 2).  None → measured.
+    wspace_cm: float | None = None
+    #: Vertical gap (cm) between subplot rows (mode 2).  None → measured.
+    hspace_cm: float | None = None
+    #: True → align per-signal value limits to the collection union.
+    #: None → keep per-signal limits but draw mode 0 on the union scale.
+    #: False → always use the per-signal limits.
+    align_value_limits: bool | None = None
 
     @property
     def margin(self) -> tuple[float, float, float, float] | None:

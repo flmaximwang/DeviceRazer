@@ -23,7 +23,12 @@ import pandas as pd
 from .signal import ContDescAnno, DiscDescAnno
 from .signal_collection import SignalCollection
 from .signal_1d import Signal1D, ContinuousSignal1D
-from .display import Signal1DPlotArgs, _DEFAULT_MARGIN_CM
+from .display import (
+    Signal1DPlotArgs,
+    _DEFAULT_MARGIN_CM,
+    _DEFAULT_WSPACE_CM,
+    _DEFAULT_HSPACE_CM,
+)
 import matplotlib.pyplot as plt
 
 
@@ -195,6 +200,12 @@ class Signal1DCollection(SignalCollection):
         When ``ax_size`` is ``None``, falls back to :func:`plt.subplots` with
         default sizing (backward-compatible).
 
+        In a multi-row / multi-column grid the data areas are separated by
+        ``plot_args.hspace_cm`` / ``plot_args.wspace_cm`` (cm); a gap is
+        only applied along an axis that actually has more than one
+        subplot.  ``None`` falls back to the module defaults, so a fixed
+        ``margin`` (no auto-measurement) still gets a sane gap.
+
         Parameters
         ----------
         nrows, ncols : int
@@ -232,8 +243,21 @@ class Signal1DCollection(SignalCollection):
         ml, mr, mb, mt = margin  # cm
         ml, mr, mb, mt = ml / 2.54, mr / 2.54, mb / 2.54, mt / 2.54  # → inches
 
-        fig_w = aw * ncols + ml + mr
-        fig_h = ah * nrows + mb + mt
+        wspace_cm = (
+            self.plot_args.wspace_cm
+            if self.plot_args.wspace_cm is not None
+            else _DEFAULT_WSPACE_CM
+        )
+        hspace_cm = (
+            self.plot_args.hspace_cm
+            if self.plot_args.hspace_cm is not None
+            else _DEFAULT_HSPACE_CM
+        )
+        wspace_in = (wspace_cm / 2.54) if ncols > 1 else 0.0
+        hspace_in = (hspace_cm / 2.54) if nrows > 1 else 0.0
+
+        fig_w = aw * ncols + wspace_in * max(0, ncols - 1) + ml + mr
+        fig_h = ah * nrows + hspace_in * max(0, nrows - 1) + mb + mt
 
         fig = plt.figure(figsize=(fig_w, fig_h))
 
@@ -241,8 +265,8 @@ class Signal1DCollection(SignalCollection):
         for row in range(nrows):
             row_axes = []
             for col in range(ncols):
-                left = (ml + col * aw) / fig_w
-                bottom = (mb + (nrows - 1 - row) * ah) / fig_h
+                left = (ml + col * (aw + wspace_in)) / fig_w
+                bottom = (mb + (nrows - 1 - row) * (ah + hspace_in)) / fig_h
                 row_axes.append(
                     fig.add_axes(
                         (
@@ -282,20 +306,53 @@ class Signal1DCollection(SignalCollection):
         """
         if mode is None:
             mode = self.plot_args.mode
+        orig_wspace = self.plot_args.wspace_cm
+        orig_hspace = self.plot_args.hspace_cm
+        #: Gap values that end up in plot_args when this call returns: the
+        #: measured ones for an unset gap in a multi-cell mode-2 grid, the
+        #: original values otherwise.
+        new_wspace, new_hspace = orig_wspace, orig_hspace
+
         self.plot_args.margin = _DEFAULT_MARGIN_CM
-        if mode == 0:
-            fig, _ = self.plot_with_collection_annotations(**kwargs)
-        elif mode == 1:
-            axis_shift = kwargs.pop("axis_shift", self.plot_args.axis_shift)
-            fig, _ = self.plot_with_all_annotations(axis_shift=axis_shift, **kwargs)
-        elif mode == 2:
-            fig, _ = self.plot_separately(**kwargs)
-        else:
-            raise ValueError(f"Unknown display mode: {mode!r}")
-        fig.canvas.draw()
-        measured = self._measure_label_margins(fig)
-        plt.close(fig)
-        self.plot_args.margin = measured
+        if mode == 2:
+            # Reserve a sane gap for the tentative grid: measuring the gap
+            # from a layout whose columns already touch would be circular.
+            # Explicitly configured gaps are kept as they are.
+            if orig_wspace is None:
+                self.plot_args.wspace_cm = _DEFAULT_WSPACE_CM
+            if orig_hspace is None:
+                self.plot_args.hspace_cm = _DEFAULT_HSPACE_CM
+        try:
+            if mode == 0:
+                fig, axes = self.plot_with_collection_annotations(**kwargs)
+            elif mode == 1:
+                axis_shift = kwargs.pop("axis_shift", self.plot_args.axis_shift)
+                fig, axes = self.plot_with_all_annotations(
+                    axis_shift=axis_shift, **kwargs
+                )
+            elif mode == 2:
+                fig, axes = self.plot_separately(**kwargs)
+            else:
+                raise ValueError(f"Unknown display mode: {mode!r}")
+            fig.canvas.draw()
+            measured = self._measure_label_margins(fig)
+            if mode == 2 and isinstance(axes, list):
+                measured_wspace, measured_hspace = self._measure_interior_spacing(
+                    fig, axes
+                )
+                if orig_wspace is None:
+                    new_wspace = measured_wspace
+                if orig_hspace is None:
+                    new_hspace = measured_hspace
+            plt.close(fig)
+            self.plot_args.margin = measured
+            self.plot_args.wspace_cm = new_wspace
+            self.plot_args.hspace_cm = new_hspace
+        finally:
+            # Never leak the temporary defaults (other modes, explicit gaps,
+            # single-row / single-column grids, or an early failure).
+            self.plot_args.wspace_cm = new_wspace
+            self.plot_args.hspace_cm = new_hspace
 
     @staticmethod
     def _measure_label_margins(fig) -> tuple[float, float, float, float]:
@@ -335,6 +392,112 @@ class Signal1DCollection(SignalCollection):
             (overhang["top"] / dpi + pad_in) * 2.54,
         )
 
+    @staticmethod
+    def _measure_interior_spacing(
+        fig, axes
+    ) -> tuple[float | None, float | None]:
+        """Measure the gaps (cm) needed between subplot columns / rows.
+
+        *axes* is the ``nrows x ncols`` grid of Axes of an already-drawn
+        figure.  The horizontal gap is the largest label overhang on the
+        right side of the axes in ``col < ncols - 1`` plus the largest
+        overhang on the left side of the axes in ``col > 0`` plus a small
+        padding: that way the y-labels / y-tick labels of column ``col``
+        can never reach the data area of column ``col - 1``.  The vertical
+        gap is the analogous sum for the bottom overhang of the rows above
+        and the top overhang (title) of the rows below.
+
+        Returns
+        -------
+        (wspace_cm, hspace_cm)
+            ``None`` for an axis without adjacent subplots (single column
+            or single row), so no artificial gap is stored.
+        """
+        nrows = len(axes)
+        ncols = len(axes[0]) if nrows else 0
+        if nrows == 0 or ncols == 0:
+            return None, None
+
+        dpi = fig.dpi
+        pad_px = 0.1 * dpi  # inches of breathing room between columns/rows
+
+        # Label overhang of every Axes, per side, in pixels.
+        overhang: dict[tuple[int, int], dict[str, float]] = {}
+        for row in range(nrows):
+            for col in range(ncols):
+                ax = axes[row][col]
+                if not ax.get_visible():
+                    continue
+                ax_bb = ax.get_window_extent()
+                sides = {"left": 0.0, "right": 0.0, "bottom": 0.0, "top": 0.0}
+                artists = [ax.xaxis.label, ax.yaxis.label, ax.title]
+                artists += list(ax.get_xticklabels()) + list(ax.get_yticklabels())
+                if ax.legend_ is not None:
+                    artists.append(ax.legend_)
+                for art in artists:
+                    try:
+                        bb = art.get_window_extent()
+                    except Exception:
+                        continue
+                    if bb.width == 0 and bb.height == 0:
+                        continue
+                    sides["left"] = max(sides["left"], max(0.0, ax_bb.x0 - bb.x0))
+                    sides["right"] = max(sides["right"], max(0.0, bb.x1 - ax_bb.x1))
+                    sides["bottom"] = max(
+                        sides["bottom"], max(0.0, ax_bb.y0 - bb.y0)
+                    )
+                    sides["top"] = max(sides["top"], max(0.0, bb.y1 - ax_bb.y1))
+                overhang[(row, col)] = sides
+
+        def _cm(px: float) -> float:
+            return px / dpi * 2.54
+
+        wspace_cm: float | None = None
+        if ncols > 1:
+            right = max(
+                (
+                    overhang[(row, col)]["right"]
+                    for row in range(nrows)
+                    for col in range(ncols - 1)
+                    if (row, col) in overhang
+                ),
+                default=0.0,
+            )
+            left = max(
+                (
+                    overhang[(row, col)]["left"]
+                    for row in range(nrows)
+                    for col in range(1, ncols)
+                    if (row, col) in overhang
+                ),
+                default=0.0,
+            )
+            wspace_cm = max(0.5, _cm(right + left + pad_px))
+
+        hspace_cm: float | None = None
+        if nrows > 1:
+            bottom = max(
+                (
+                    overhang[(row, col)]["bottom"]
+                    for row in range(nrows - 1)
+                    for col in range(ncols)
+                    if (row, col) in overhang
+                ),
+                default=0.0,
+            )
+            top = max(
+                (
+                    overhang[(row, col)]["top"]
+                    for row in range(1, nrows)
+                    for col in range(ncols)
+                    if (row, col) in overhang
+                ),
+                default=0.0,
+            )
+            hspace_cm = max(0.5, _cm(bottom + top + pad_px))
+
+        return wspace_cm, hspace_cm
+
     def plot_with_collection_annotations(self, **kwargs) -> tuple[plt.Figure, plt.Axes]:
 
         fig, ax = self._make_axes(1, 1)
@@ -343,6 +506,34 @@ class Signal1DCollection(SignalCollection):
             fig.tight_layout()
 
         return fig, ax
+
+    def _plot_signal_at_with_collection_limit(self, signal, ax: plt.Axes, **kwargs):
+        """Plot *signal* on *ax*, borrowing the collection value scale (mode 0).
+
+        Mode 0 draws every signal on the collection union scale, but the
+        per-signal ``value_annotation.limit`` has to survive the call:
+        modes 1 and 2 draw each signal with its own limit.  The limit is
+        therefore swapped only around ``plot_at`` and restored in a
+        ``finally`` block, so a failing line cannot corrupt the collection
+        annotations either.
+
+        With ``plot_args.align_value_limits is False`` the per-signal limit
+        is used as-is, even in mode 0.
+        """
+        value_annotation = getattr(signal, "value_annotation", None)
+        if (
+            isinstance(value_annotation, ContDescAnno)
+            and isinstance(self.value_annotation, ContDescAnno)
+            and self.value_annotation.limit is not None
+            and self.plot_args.align_value_limits is not False
+        ):
+            original_limit = value_annotation.limit
+            value_annotation.limit = self.value_annotation.limit
+            try:
+                return signal.plot_at(ax, **kwargs)
+            finally:
+                value_annotation.limit = original_limit
+        return signal.plot_at(ax, **kwargs)
 
     def plot_with_collection_annotations_at(self, ax: plt.Axes, **kwargs):
 
@@ -357,14 +548,19 @@ class Signal1DCollection(SignalCollection):
         if cmap is None:
             for i, signal_name in enumerate(self.visible_signal_names):
                 signal: Signal1D = self[signal_name]
-                handles.append(signal.plot_at(ax, color=f"C{i}", **kwargs))
+                handles.append(
+                    self._plot_signal_at_with_collection_limit(
+                        signal, ax, color=f"C{i}", **kwargs
+                    )
+                )
         elif isinstance(cmap, Callable):
             my_len = len(self.visible_signal_names)
             if my_len > 1:
                 for i, signal_name in enumerate(self.visible_signal_names):
                     signal = self[signal_name]
                     handles.append(
-                        signal.plot_at(
+                        self._plot_signal_at_with_collection_limit(
+                            signal,
                             ax,
                             color=cmap(
                                 i / (my_len - 1) * (cmap_limit[1] - cmap_limit[0])
@@ -375,7 +571,11 @@ class Signal1DCollection(SignalCollection):
                     )
             else:
                 signal = self[self.visible_signal_names[0]]
-                handles.append(signal.plot_at(ax, color=cmap(1.0), **kwargs))
+                handles.append(
+                    self._plot_signal_at_with_collection_limit(
+                        signal, ax, color=cmap(1.0), **kwargs
+                    )
+                )
         elif isinstance(cmap, Iterable):
             if len(cmap) != len(self.visible_signal_names):
                 raise ValueError(
@@ -384,7 +584,11 @@ class Signal1DCollection(SignalCollection):
                 )
             for i, signal_name in enumerate(self.visible_signal_names):
                 signal = self[signal_name]
-                handles.append(signal.plot_at(ax, color=cmap[i], **kwargs))
+                handles.append(
+                    self._plot_signal_at_with_collection_limit(
+                        signal, ax, color=cmap[i], **kwargs
+                    )
+                )
         else:
             raise ValueError("Invalid colormap")
         xticks = self.axis_annotation.ticks
@@ -600,6 +804,27 @@ class Signal1DCollection(SignalCollection):
         fig, axes = self.plot_separately(**kwargs)
         return fig, axes
 
+    def _copy_collection_value_ticks_to_signals(self) -> None:
+        """Copy the collection value annotation's ticks to every continuous signal.
+
+        Used when ``plot_args.align_value_limits is True``: the per-signal
+        value limits were aligned to the collection union, so their tick
+        floor / spacing must be aligned too.
+        """
+        value_annotation = self.value_annotation
+        if not isinstance(value_annotation, ContDescAnno):
+            return
+        for signal in self.signals:
+            if not isinstance(signal, ContinuousSignal1D):
+                continue
+            signal.value_annotation.ticklabel_floor = value_annotation.ticklabel_floor
+            signal.value_annotation.ticklabel_space_major = (
+                value_annotation.ticklabel_space_major
+            )
+            signal.value_annotation.ticklabel_space_minor = (
+                value_annotation.ticklabel_space_minor
+            )
+
     def set_default_annotations(self):
         axis_limit = None
         for signal in self.signals:
@@ -611,46 +836,59 @@ class Signal1DCollection(SignalCollection):
                 if axis_limit is None
                 else (min(axis_limit[0], axis_min), max(axis_limit[1], axis_max))
             )
-        self.align_axes(*axis_limit)
-        ticklabel_space = (axis_limit[1] - axis_limit[0]) / 10
-        if ticklabel_space == 0:
+        if axis_limit[1] == axis_limit[0]:
             raise ValueError("All signals have the same axis data.")
-        self.axis_annotation.ticklabel_space_major = ticklabel_space
-        self.axis_annotation.ticklabel_space_minor = ticklabel_space / 5
-        # Modes 1 and 2 draw the per-signal annotations, so the axis tick
-        # spacing has to be copied down to every signal as well (the limits
-        # were already aligned by align_axes above).
+        self.align_axes(*axis_limit)
+        # 1/2/5 "nice" ticks for the shared x axis.  Modes 1 and 2 draw the
+        # per-signal annotations, so the tick floor / spacings have to be
+        # copied down to every signal as well (the limits were already
+        # aligned by align_axes above).
+        self.axis_annotation.set_nice_ticks()
         for signal in self.signals:
-            signal.axis_annotation.ticklabel_space_major = ticklabel_space
-            signal.axis_annotation.ticklabel_space_minor = ticklabel_space / 5
+            signal.axis_annotation.ticklabel_floor = (
+                self.axis_annotation.ticklabel_floor
+            )
+            signal.axis_annotation.ticklabel_space_major = (
+                self.axis_annotation.ticklabel_space_major
+            )
+            signal.axis_annotation.ticklabel_space_minor = (
+                self.axis_annotation.ticklabel_space_minor
+            )
+
         collection_value_max = None
         collection_value_min = None
         for signal in self.signals:
             if isinstance(signal, ContinuousSignal1D):
                 value_data = signal.data.iloc[:, 1]
-                value_min = min(value_data)
+                value_min = float(min(value_data))
+                value_max = float(max(value_data))
                 collection_value_min = (
                     value_min
                     if collection_value_min is None
                     else min(value_min, collection_value_min)
                 )
-                value_max = max(value_data)
                 collection_value_max = (
                     value_max
                     if collection_value_max is None
                     else max(value_max, collection_value_max)
                 )
+                # By default every signal keeps its own value scale; mode 0
+                # borrows the collection scale only while drawing (see
+                # plot_with_collection_annotations_at).
                 signal.value_annotation.limit = (value_min, value_max)
-                ticklabel_space = (value_max - value_min) / 10
-                if ticklabel_space == 0:
-                    ticklabel_space = 1.0
-                signal.value_annotation.ticklabel_space_major = ticklabel_space
-                signal.value_annotation.ticklabel_space_minor = ticklabel_space / 5
-        ticklabel_space = (collection_value_max - collection_value_min) / 10
-        if ticklabel_space == 0:
-            ticklabel_space = 1.0
-        self.value_annotation.ticklabel_space_major = ticklabel_space
-        self.value_annotation.ticklabel_space_minor = ticklabel_space / 5
+                signal.value_annotation.set_nice_ticks()
+        if collection_value_min is not None:
+            self.value_annotation.limit = (collection_value_min, collection_value_max)
+            if isinstance(self.value_annotation, ContDescAnno):
+                self.value_annotation.set_nice_ticks()
+        if (
+            self.plot_args.align_value_limits is True
+            and collection_value_min is not None
+        ):
+            self.align_values(
+                self.signal_names, collection_value_min, collection_value_max
+            )
+            self._copy_collection_value_ticks_to_signals()
 
 
 @dataclass
@@ -724,36 +962,40 @@ class ContinuousSignal1DCollection(Signal1DCollection):
                 if axis_limit is None
                 else (min(axis_limit[0], axis_min), max(axis_limit[1], axis_max))
             )
-        self.align_axes(*axis_limit)
-        axis_ticklabel_space = (axis_limit[1] - axis_limit[0]) / 10
-        if axis_ticklabel_space == 0:
+        if axis_limit[1] == axis_limit[0]:
             raise ValueError("All signals have the same axis data.")
-        self.axis_annotation.ticklabel_space_major = axis_ticklabel_space
-        self.axis_annotation.ticklabel_space_minor = axis_ticklabel_space / 5
-        # Modes 1 and 2 draw the per-signal annotations: copy the axis tick
-        # spacing down to every signal (limits are aligned by align_axes).
+        self.align_axes(*axis_limit)
+        # 1/2/5 "nice" ticks for the shared x axis; modes 1 and 2 draw the
+        # per-signal annotations, so the floor / spacings are copied down
+        # (limits are aligned by align_axes above).
+        self.axis_annotation.set_nice_ticks()
         for signal in self.signals:
-            signal.axis_annotation.ticklabel_space_major = axis_ticklabel_space
-            signal.axis_annotation.ticklabel_space_minor = axis_ticklabel_space / 5
+            signal.axis_annotation.ticklabel_floor = (
+                self.axis_annotation.ticklabel_floor
+            )
+            signal.axis_annotation.ticklabel_space_major = (
+                self.axis_annotation.ticklabel_space_major
+            )
+            signal.axis_annotation.ticklabel_space_minor = (
+                self.axis_annotation.ticklabel_space_minor
+            )
 
         value_limit = None
         for signal in self.signals:
             value_data = signal.data.iloc[:, 1]
-            value_min = min(value_data)
-            value_max = max(value_data)
+            value_min = float(min(value_data))
+            value_max = float(max(value_data))
             value_limit = (
                 (value_min, value_max)
                 if value_limit is None
                 else (min(value_limit[0], value_min), max(value_limit[1], value_max))
             )
-        self.align_values(self.signal_names, *value_limit)
-        value_ticklabel_space = (value_limit[1] - value_limit[0]) / 10
-        if value_ticklabel_space == 0:
-            value_ticklabel_space = 1.0
-        self.value_annotation.ticklabel_space_major = value_ticklabel_space
-        self.value_annotation.ticklabel_space_minor = value_ticklabel_space / 5
-        # Mode 1/2 use each signal's own value annotation; the value limits
-        # were aligned to the collection range by align_values above.
-        for signal in self.signals:
-            signal.value_annotation.ticklabel_space_major = value_ticklabel_space
-            signal.value_annotation.ticklabel_space_minor = value_ticklabel_space / 5
+            # Each signal keeps its own value scale by default; mode 0
+            # borrows the collection scale only while drawing.
+            signal.value_annotation.limit = (value_min, value_max)
+            signal.value_annotation.set_nice_ticks()
+        self.value_annotation.limit = value_limit
+        self.value_annotation.set_nice_ticks()
+        if self.plot_args.align_value_limits is True:
+            self.align_values(self.signal_names, *value_limit)
+            self._copy_collection_value_ticks_to_signals()

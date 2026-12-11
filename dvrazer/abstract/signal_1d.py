@@ -31,6 +31,7 @@
 """
 
 import typing
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from copy import deepcopy
@@ -1337,20 +1338,35 @@ class SegmentedSignal1D(Signal1D):
     def set_active_segments(self, segments):
         if isinstance(segments, str):
             if segments != "all":
-                raise ValueError("segments should be 'all', int or list of int")
-        elif isinstance(segments, int):
-            if segments < 0 or segments > max(self.data["Segment"]):
+                raise ValueError("segments should be 'all', int or iterable of int")
+            self.active_segments = "all"
+            return
+        max_segment = max(self.data["Segment"])
+        if isinstance(segments, (int, np.integer)) and not isinstance(segments, bool):
+            if not 0 <= int(segments) <= max_segment:
                 raise ValueError(
-                    "segments should be positive int and less than the max segment number"
+                    "segments should be non-negative ints not greater than "
+                    f"the max segment number ({max_segment})"
                 )
-        elif isinstance(segments, list):
-            if any([x < 0 or x > max(self.data["Segment"]) for x in segments]):
+            self.active_segments = int(segments)
+            return
+        if isinstance(segments, Iterable) and not isinstance(
+            segments, (bytes, bytearray, dict)
+        ):
+            segment_list = list(segments)
+            if not all(
+                isinstance(x, (int, np.integer)) and not isinstance(x, bool)
+                for x in segment_list
+            ):
+                raise ValueError("segments should be 'all', int or iterable of int")
+            if any(not 0 <= int(x) <= max_segment for x in segment_list):
                 raise ValueError(
-                    "segments should be positive int and less than the max segment number"
+                    "segments should be non-negative ints not greater than "
+                    f"the max segment number ({max_segment})"
                 )
-        else:
-            raise ValueError("segments should be 'all', int or list of int")
-        self.active_segments = segments
+            self.active_segments = [int(x) for x in segment_list]
+            return
+        raise ValueError("segments should be 'all', int or iterable of int")
 
     def get_data_for_segments(self, segments):
         # return self.data.loc[]

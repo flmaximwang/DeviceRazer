@@ -10,9 +10,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import pytest
 
 import dvrazer
+from dvrazer.abstract.signal_1d import SegmentedSignal1D
 from dvrazer.instruments import (
     CHI650FCV,
     CHI650FCVPlotArgs,
@@ -229,6 +231,61 @@ def _make_cv_bin_and_txt(
     return bin_path, txt_path, potentials, currents.astype(float)
 
 
+# Realistic two-signal CV data: potential sweeps over [-0.7, 0.5] V, currents
+# in the microampere range but with clearly different magnitudes per signal.
+_CV_FULL_RANGES = (
+    (-8.7e-7, 4.8e-6),
+    (-4.35e-6, 1.57e-5),
+)
+_CV_SEGMENT_RANGES = (
+    ((-8.7e-7, 2e-6), (2e-6, 4.8e-6)),
+    ((-4.35e-6, 6e-6), (6e-6, 1.57e-5)),
+)
+
+
+def _make_cv_signal(name: str, segment_ranges) -> CHI650FVoltammegram:
+    n_points = 40
+    potential_up = np.linspace(-0.7, 0.5, n_points)
+    potential_down = potential_up[::-1]
+    currents = np.concatenate(
+        [
+            np.linspace(seg_range[0], seg_range[1], n_points)
+            for seg_range in segment_ranges
+        ]
+    )
+    data = pd.DataFrame(
+        {
+            "Potential (V)": np.concatenate([potential_up, potential_down]),
+            "Current (A)": currents,
+            "Segment": np.concatenate(
+                [
+                    np.full(n_points, 1, dtype=int),
+                    np.full(n_points, 2, dtype=int),
+                ]
+            ),
+        }
+    )
+    return CHI650FVoltammegram(data=data, name=name)
+
+
+def _make_two_signal_cv(ax_size=(8, 6)) -> CHI650FCV:
+    signals = [
+        _make_cv_signal(f"cv_{i}", ranges)
+        for i, ranges in enumerate(_CV_SEGMENT_RANGES, start=1)
+    ]
+    return CHI650FCV(
+        signals=signals, plot_args=CHI650FCVPlotArgs(ax_size=ax_size)
+    )
+
+
+def _assert_distinct_uniform(positions) -> None:
+    positions = np.asarray(positions, dtype=float)
+    assert positions.size >= 2
+    assert np.unique(np.round(positions, 12)).size == positions.size
+    diffs = np.diff(positions)
+    assert np.allclose(diffs, diffs[0])
+
+
 def test_exports_and_aliases():
     assert dvrazer.chi650f is chi650f
     assert chi650fEIS is CHI650FEIS
@@ -405,3 +462,147 @@ def test_error_handling_and_validation(tmp_path: Path):
         CHI650FEIS.from_bin(eis_txt)
     with pytest.raises(ValueError, match="Expected a .txt file"):
         CHI650FEIS.from_txt(eis_bin)
+
+
+def test_cv_set_active_segments_all_restores_value_limits():
+    cv = _make_two_signal_cv()
+    sig_a, sig_b = cv.signals
+    full_limits = (sig_a.value_annotation.limit, sig_b.value_annotation.limit)
+    full_collection_limit = cv.value_annotation.limit
+    assert full_limits[0] == pytest.approx(_CV_FULL_RANGES[0])
+    assert full_limits[1] == pytest.approx(_CV_FULL_RANGES[1])
+    assert full_collection_limit == pytest.approx((-4.35e-6, 1.57e-5))
+
+    # int -> [1]: every signal narrows to its first segment and no TypeError.
+    cv.set_active_segments(1)
+    for sig in cv.signals:
+        assert sig.active_segments == [1]
+    assert sig_a.value_annotation.limit == pytest.approx(_CV_SEGMENT_RANGES[0][0])
+    assert sig_b.value_annotation.limit == pytest.approx(_CV_SEGMENT_RANGES[1][0])
+    assert cv.value_annotation.limit == pytest.approx((-4.35e-6, 6e-6))
+
+    # "all" must restore the full limits.
+    cv.set_active_segments("all")
+    for sig, full_limit in zip(cv.signals, full_limits):
+        assert sig.active_segments == "all"
+        assert sig.value_annotation.limit == pytest.approx(full_limit)
+    assert cv.value_annotation.limit == pytest.approx(full_collection_limit)
+
+    # A mixed sequence: [1, 2] -> "all" -> 2 -> "all".
+    cv.set_active_segments([1, 2])
+    for sig, full_limit in zip(cv.signals, full_limits):
+        assert sig.active_segments == [1, 2]
+        assert sig.value_annotation.limit == pytest.approx(full_limit)
+
+    cv.set_active_segments("all")
+    for sig, full_limit in zip(cv.signals, full_limits):
+        assert sig.active_segments == "all"
+        assert sig.value_annotation.limit == pytest.approx(full_limit)
+
+    cv.set_active_segments(2)
+    for sig in cv.signals:
+        assert sig.active_segments == [2]
+    assert sig_a.value_annotation.limit == pytest.approx(_CV_SEGMENT_RANGES[0][1])
+    assert sig_b.value_annotation.limit == pytest.approx(_CV_SEGMENT_RANGES[1][1])
+
+    cv.set_active_segments("all")
+    for sig, full_limit in zip(cv.signals, full_limits):
+        assert sig.active_segments == "all"
+        assert sig.value_annotation.limit == pytest.approx(full_limit)
+
+
+def test_cv_set_active_segments_rejects_invalid_values():
+    cv = _make_two_signal_cv()
+    for bad_segments in ("none", "ALL", True, None, ["a"], [1.0], object()):
+        with pytest.raises(ValueError):
+            cv.set_active_segments(bad_segments)
+    # Failed calls must not corrupt the active selection.
+    cv.set_active_segments("all")
+    for sig in cv.signals:
+        assert sig.active_segments == "all"
+
+
+def test_segmented_signal_set_active_segments_accepts_iterables():
+    data = pd.DataFrame(
+        {
+            "Axis": np.arange(10.0),
+            "Value": np.arange(10.0),
+            "Segment": [1] * 5 + [2] * 5,
+        }
+    )
+    sig = SegmentedSignal1D(data=data, name="raw")
+
+    sig.set_active_segments((1, 2))
+    assert sig.active_segments == [1, 2]
+
+    sig.set_active_segments(np.array([2]))
+    assert sig.active_segments == [2]
+
+    sig.set_active_segments("all")
+    assert sig.active_segments == "all"
+
+    # Non-integer elements must be rejected with ValueError, not TypeError.
+    with pytest.raises(ValueError):
+        sig.set_active_segments(["a"])
+    with pytest.raises(ValueError):
+        sig.set_active_segments("none")
+    with pytest.raises(ValueError):
+        sig.set_active_segments(True)
+
+
+def test_cv_two_signal_ticks_and_separate_layout():
+    # A roomy axes keeps tick labels from colliding at label-rendering level.
+    cv = _make_two_signal_cv(ax_size=(16, 12))
+    cv.set_active_segments("all")
+    sig_a, sig_b = cv.signals
+    assert sig_a.value_annotation.limit == pytest.approx(_CV_FULL_RANGES[0])
+    assert sig_b.value_annotation.limit == pytest.approx(_CV_FULL_RANGES[1])
+
+    # Mode 0 uses the collection annotations for both axes.
+    fig, ax = cv.plot(mode=0)
+    _assert_distinct_uniform(ax.get_xticks())
+    _assert_distinct_uniform(ax.get_yticks())
+    ylabels = [tick.get_text() for tick in ax.get_yticklabels()]
+    assert len(set(ylabels)) == len(ylabels)
+    assert not any(label == "0.0000" for label in ylabels)
+    plt.close(fig)
+
+    # Mode 2 draws each signal with its own value annotation (ticks + labels).
+    fig, axes = cv.plot(mode=2)
+    used_axes = [ax for row in axes for ax in row if ax.lines]
+    assert len(used_axes) == 2
+    for ax, sig in zip(used_axes, cv.signals):
+        _assert_distinct_uniform(ax.get_xticks())
+        _assert_distinct_uniform(ax.get_yticks())
+        ylabels = [tick.get_text() for tick in ax.get_yticklabels()]
+        assert ylabels == sig.value_annotation.ticklabels
+        assert len(set(ylabels)) == len(ylabels)
+        assert not any(label == "0.0000" for label in ylabels)
+
+    # Subplots must not overlap.
+    rects = [ax.get_position() for ax in used_axes]
+    for i in range(len(rects)):
+        for j in range(i + 1, len(rects)):
+            p, q = rects[i], rects[j]
+            overlaps = not (
+                p.x1 <= q.x0 or q.x1 <= p.x0 or p.y1 <= q.y0 or q.y1 <= p.y0
+            )
+            assert not overlaps
+
+    # Rendered tick labels must not overlap either.
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    tick_boxes = []
+    for ax in used_axes:
+        for tick in list(ax.get_xticklabels()) + list(ax.get_yticklabels()):
+            box = tick.get_window_extent(renderer=renderer)
+            if box.width > 0 and box.height > 0:
+                tick_boxes.append(box)
+    for i in range(len(tick_boxes)):
+        for j in range(i + 1, len(tick_boxes)):
+            p, q = tick_boxes[i], tick_boxes[j]
+            overlaps = not (
+                p.x1 <= q.x0 or q.x1 <= p.x0 or p.y1 <= q.y0 or q.y1 <= p.y0
+            )
+            assert not overlaps
+    plt.close(fig)
