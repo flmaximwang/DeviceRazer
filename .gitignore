@@ -18,15 +18,14 @@ __pycache__/
 *.png
 .DS_Store
 
-# IDE / local agent config. The dvrazer skill symlink is tracked on purpose so
-# Claude Code finds it in a fresh checkout; everything else under .claude stays
-# local.
+# Agents
+.agents
 .reasonix
-.claude/*
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/dvrazer
+.claude
 .codegraph
+.hermes
+.codex
+.dsh
 REASONIX.md
 AGENTS.md
 
