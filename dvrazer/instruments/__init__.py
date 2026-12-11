@@ -6,7 +6,7 @@
 中的具体信号类型。按厂商分子包:
 
 - :mod:`Agilent` : ChemStation HPLC, Cary WinUV
-- :mod:`CH_Instruments` : CHI660E 电化学工作站 (CV / EIS)
+- :mod:`CH_Instruments` : CHI660E / CHI650F 电化学工作站 (CV / EIS)
 - :mod:`Cytiva` : ÄKTA / Unicorn 5, 7 (重新导出 :mod:`GE_Heathcare`)
 - :mod:`GE_Heathcare` : ÄKTA / Unicorn 5, 7 的真实实现 (目录名保留历史拼写)
 - :mod:`MolecularDevices` : SoftMax Pro 酶标仪
@@ -30,7 +30,18 @@ from .Agilent import (
     ChemStFrac,
     ChemStSig,
 )
-from .CH_Instruments import chi660eCV, chi660eEIS
+from .CH_Instruments import (
+    CH650FCV,
+    CH650FCVPlotArgs,
+    CH650FEIS,
+    CH650FImpedanceSpectrum,
+    CH650FVoltammegram,
+    ch650f,
+    ch650fCV,
+    ch650fEIS,
+    chi660eCV,
+    chi660eEIS,
+)
 from .Cytiva import Unicorn5Chrom, Unicorn7Chrom, Unicorn7Project
 from .MolecularDevices import (
     SoftMaxPro_CuvetteData,
@@ -57,8 +68,16 @@ __all__ = [
     "CaryAbsSpecCollection",
     "CaryAbsSpecPlotArgs",
     # CH Instruments
+    "ch650f",
     "chi660eCV",
     "chi660eEIS",
+    "CH650FEIS",
+    "CH650FCV",
+    "CH650FImpedanceSpectrum",
+    "CH650FVoltammegram",
+    "CH650FCVPlotArgs",
+    "ch650fEIS",
+    "ch650fCV",
     # Cytiva / GE Healthcare
     "Unicorn5Chrom",
     "Unicorn7Chrom",

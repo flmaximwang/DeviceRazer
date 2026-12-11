@@ -1,0 +1,407 @@
+"""Synthetic-fixture unit tests for ``dvrazer.instruments.CH_Instruments.ch650f``."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import struct
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+
+import dvrazer
+from dvrazer.instruments import (
+    CH650FCV,
+    CH650FCVPlotArgs,
+    CH650FEIS,
+    CH650FImpedanceSpectrum,
+    CH650FVoltammegram,
+    ch650f,
+    ch650fCV,
+    ch650fEIS,
+)
+from dvrazer.instruments.CH_Instruments.ch650f._bin import (
+    CHI_BIN_MAGIC,
+    assign_cv_segments,
+    reconstruct_cv_potentials,
+)
+
+
+def _pack_chi_bin(
+    *,
+    short_tech: str,
+    long_tech: str,
+    tech_id: int,
+    channel_index: int,
+    n_points: int,
+    dt: tuple[int, int, int, int, int, int],
+    model_num: int,
+    segments_int: int,
+    payload: bytes,
+    params_f32: dict[int, float],
+    cycles: tuple[float, ...] = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+    src_ref: str | None = None,
+    software_version: str = "y1119",
+    extra_shift_after_src: int = 0,
+) -> bytes:
+    header = bytearray()
+    header += struct.pack("<I", CHI_BIN_MAGIC)
+    header += struct.pack("<i", len(short_tech)) + short_tech.encode("ascii")
+    header += struct.pack("<i", len(long_tech)) + long_tech.encode("ascii")
+    pos = len(header)
+
+    # Gap up to pos + 65, with software_version at pos + 28
+    gap = bytearray(65)
+    ver_bytes = software_version.encode("ascii")
+    struct.pack_into("<i", gap, 28, len(ver_bytes))
+    gap[32 : 32 + len(ver_bytes)] = ver_bytes
+    header += gap
+
+    if src_ref is not None:
+        src_bytes = src_ref.encode("gbk")
+        header += struct.pack("<ii", 1, len(src_bytes)) + src_bytes
+    else:
+        header += struct.pack("<i", 0)
+
+    if extra_shift_after_src > 0:
+        header += b"\x00" * extra_shift_after_src
+
+    p = len(header)
+    base = p - 98
+    total_header = 1682 + base
+    buf = bytearray(total_header)
+    buf[: len(header)] = header
+
+    struct.pack_into("<2i", buf, 586 + base, tech_id, channel_index)
+    struct.pack_into("<i", buf, 606 + base, n_points)
+    struct.pack_into("<i", buf, 614 + base, n_points)
+    struct.pack_into("<6i", buf, 618 + base, *dt)
+    struct.pack_into("<i", buf, 650 + base, model_num)
+    struct.pack_into("<i", buf, 662 + base, segments_int)
+
+    for rel_offset, value in params_f32.items():
+        struct.pack_into("<f", buf, rel_offset + base, float(value))
+    struct.pack_into("<6f", buf, 1178 + base, *cycles)
+
+    return bytes(buf) + payload
+
+
+def _make_eis_bin_and_txt(
+    tmp_path: Path,
+    stem: str = "eis_sample",
+    *,
+    src_ref: str | None = None,
+    extra_shift: int = 0,
+) -> tuple[Path, Path, np.ndarray]:
+    freqs = np.geomspace(1e5, 0.1, 13)
+    z_real = 12.0 + 45.0 / (1.0 + (freqs / 100.0) ** 2)
+    z_imag = -45.0 * (freqs / 100.0) / (1.0 + (freqs / 100.0) ** 2)
+    arr = np.column_stack([freqs, freqs, z_real, z_imag]).astype("<f4")
+
+    bin_bytes = _pack_chi_bin(
+        short_tech="IMP",
+        long_tech="A.C. Impedance",
+        tech_id=14,
+        channel_index=5,
+        n_points=len(freqs),
+        dt=(2026, 12, 11, 18, 29, 49),
+        model_num=650,
+        segments_int=1,
+        payload=arr.tobytes(),
+        params_f32={
+            1082: 0.21,
+            1126: 2.0,
+            1146: 0.005,
+            1150: float(freqs[-1]),
+            1166: 0.1,
+            1170: 1e5,
+        },
+        cycles=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+        src_ref=src_ref,
+        extra_shift_after_src=extra_shift,
+    )
+    bin_path = tmp_path / f"{stem}.bin"
+    bin_path.write_bytes(bin_bytes)
+
+    lines = [
+        "Dec. 11, 2026   18:29:49",
+        "A.C. Impedance",
+        f"File: {src_ref or ''}",
+        "Instrument Model:  CHI650F",
+        "Data Source:  Experiment",
+        "Header: Sample EIS header",
+        "Note: Sample note",
+        "",
+        "Init E (V) = 0.21",
+        "High Frequency (Hz) = 1e+5",
+        "Low Frequency (Hz) = 0.1",
+        "Amplitude (V) = 0.005",
+        "Quiet Time (sec) = 2",
+        "Cycles (.1-1Hz) = 1",
+        "Imp SF",
+        "",
+        'Freq/Hz, Z\'/ohm, Z"/ohm, Z/ohm, Phase/deg',
+    ]
+    for f_val, zr, zi in zip(freqs, z_real, z_imag):
+        mag = float(np.hypot(zr, zi))
+        phase = float(np.degrees(np.arctan2(zi, zr)))
+        lines.append(f"{f_val:.4g}, {zr:.4g}, {zi:.4g}, {mag:.4g}, {phase:.4g}")
+
+    txt_path = tmp_path / f"{stem}.txt"
+    txt_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return bin_path, txt_path, arr.astype(float)
+
+
+def _make_cv_bin_and_txt(
+    tmp_path: Path,
+    stem: str = "cv_sample",
+    *,
+    init_pn: str = "P",
+    n_points: int = 85,
+) -> tuple[Path, Path, np.ndarray, np.ndarray]:
+    init_e = 0.0
+    high_e = 0.02
+    low_e = -0.02
+    step = 0.001
+    potentials = reconstruct_cv_potentials(
+        n_points=n_points,
+        init_e=init_e,
+        high_e=high_e,
+        low_e=low_e,
+        init_pn=init_pn,
+        sample_interval=step,
+    )
+    currents = (1e-4 * np.sin(2.0 * np.pi * np.arange(n_points) / 40.0)).astype("<f4")
+
+    bin_bytes = _pack_chi_bin(
+        short_tech="CV",
+        long_tech="Cyclic Voltammetry",
+        tech_id=0,
+        channel_index=2,
+        n_points=n_points,
+        dt=(2026, 5, 11, 19, 49, 40),
+        model_num=650,
+        segments_int=20,
+        payload=currents.tobytes(),
+        params_f32={
+            1082: init_e,
+            1090: high_e,
+            1094: low_e,
+            1098: 0.02,
+            1106: 1.0 if init_pn == "P" else 0.0,
+            1110: 20.0,
+            1118: step,
+            1122: 1e-3,
+            1126: 2.0,
+        },
+    )
+    bin_path = tmp_path / f"{stem}.bin"
+    bin_path.write_bytes(bin_bytes)
+
+    lines = [
+        "May 11, 2026   19:49:40",
+        "Cyclic Voltammetry",
+        "File: ",
+        "Instrument Model:  CHI650F",
+        "Header:",
+        "Note:",
+        "",
+        f"Init E (V) = {init_e}",
+        f"High E (V) = {high_e}",
+        f"Low E (V) = {low_e}",
+        f"Init P/N = {init_pn}",
+        "Scan Rate (V/s) = 0.02",
+        "Segment = 20",
+        f"Sample Interval (V) = {step}",
+        "Quiet Time (sec) = 2",
+        "Sensitivity (A/V) = 1e-3",
+        "",
+        "Potential/V, Current/A",
+    ]
+    for pot, cur in zip(potentials, currents):
+        lines.append(f"{pot:.3f}, {float(cur):.4e}")
+
+    txt_path = tmp_path / f"{stem}.txt"
+    txt_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return bin_path, txt_path, potentials, currents.astype(float)
+
+
+def test_exports_and_aliases():
+    assert dvrazer.ch650f is ch650f
+    assert ch650fEIS is CH650FEIS
+    assert ch650fCV is CH650FCV
+    assert dvrazer.CH650FEIS is CH650FEIS
+    assert dvrazer.CH650FCV is CH650FCV
+    assert dvrazer.CH650FImpedanceSpectrum is CH650FImpedanceSpectrum
+    assert dvrazer.CH650FVoltammegram is CH650FVoltammegram
+    assert dvrazer.CH650FCVPlotArgs is CH650FCVPlotArgs
+
+
+def test_eis_bin_and_txt_parity_and_metadata(tmp_path: Path):
+    gbk_src = r"C:\Users\Lab\电化学数据\20261211\baseline.bin"
+    bin_path, txt_path, expected = _make_eis_bin_and_txt(tmp_path, src_ref=gbk_src)
+
+    sig_bin = ch650f.read_file(bin_path)
+    sig_txt = ch650f.read_file(txt_path)
+
+    assert isinstance(sig_bin, CH650FImpedanceSpectrum)
+    assert isinstance(sig_txt, CH650FImpedanceSpectrum)
+    assert sig_bin.technique == "EIS"
+    assert sig_bin.timestamp == "2026-12-11T18:29:49"
+    assert sig_bin.timestamp == sig_txt.timestamp
+    assert sig_bin.instrument_model == "CHI650F"
+    assert sig_bin.metadata["software_version"] == "y1119"
+    assert sig_bin.source_ref == gbk_src
+    assert sig_txt.metadata["header"] == "Sample EIS header"
+    assert sig_txt.metadata["note"] == "Sample note"
+    assert sig_txt.parameters["imp_sf"] is True
+    assert sig_bin.parameters["init_e_v"] == pytest.approx(0.21)
+    assert sig_bin.parameters["amplitude_v"] == pytest.approx(0.005)
+    assert sig_bin.parameters["high_frequency_hz"] == pytest.approx(1e5)
+    assert sig_bin.parameters["low_frequency_hz"] == pytest.approx(0.1)
+    assert sig_bin.parameters["cycles"] == {".1-1Hz": 1}
+
+    np.testing.assert_allclose(sig_bin.frequencies, expected[:, 0], rtol=1e-7)
+    np.testing.assert_allclose(sig_bin.z_real, expected[:, 2], rtol=1e-7)
+    np.testing.assert_allclose(sig_bin.z_imag, expected[:, 3], rtol=1e-7)
+    np.testing.assert_allclose(sig_bin.impedance, expected[:, 2] + 1j * expected[:, 3], rtol=1e-7)
+    np.testing.assert_allclose(sig_bin.magnitude, np.hypot(expected[:, 2], expected[:, 3]), rtol=1e-7)
+    np.testing.assert_allclose(
+        sig_bin.phase_deg, np.degrees(np.arctan2(expected[:, 3], expected[:, 2])), rtol=1e-7
+    )
+
+    df_derived = sig_bin.to_dataframe(include_derived=True)
+    assert list(df_derived.columns) == [
+        "Frequency (Hz)",
+        "Z' (ohm)",
+        'Z" (ohm)',
+        "Z (ohm)",
+        "Phase (deg)",
+    ]
+
+    # .txt uses 4-sig-fig scientific rounding
+    np.testing.assert_allclose(sig_txt.z_real, sig_bin.z_real, rtol=1e-3)
+    np.testing.assert_allclose(sig_txt.z_imag, sig_bin.z_imag, rtol=1e-3)
+
+
+def test_cv_bin_and_txt_parity_both_directions(tmp_path: Path):
+    for direction in ("P", "N"):
+        bin_path, txt_path, pots, curs = _make_cv_bin_and_txt(
+            tmp_path, stem=f"cv_{direction}", init_pn=direction, n_points=85
+        )
+        sig_bin = CH650FVoltammegram.from_bin(bin_path)
+        sig_txt = CH650FVoltammegram.from_txt(txt_path)
+
+        assert sig_bin.technique == "CV"
+        assert sig_bin.timestamp == "2026-05-11T19:49:40"
+        assert sig_bin.timestamp == sig_txt.timestamp
+        assert sig_bin.parameters["init_pn"] == direction
+        assert sig_bin.segments_configured == 20
+        assert sig_bin.n_segments < 20
+        assert sig_bin.segments == sig_txt.segments
+
+        np.testing.assert_allclose(sig_bin.potentials, pots, atol=1e-9)
+        np.testing.assert_allclose(sig_bin.potentials, sig_txt.potentials, atol=1e-9)
+        np.testing.assert_allclose(sig_bin.currents, curs, rtol=1e-7)
+        np.testing.assert_allclose(sig_txt.currents, curs, rtol=1e-3)
+        np.testing.assert_array_equal(
+            sig_bin.data["Segment"].to_numpy(),
+            assign_cv_segments(pots),
+        )
+
+        seg2 = sig_bin.segment_data(2)
+        assert not seg2.empty
+        assert set(seg2["Segment"].unique()) == {2}
+        with pytest.raises(KeyError):
+            sig_bin.segment_data(999)
+
+
+def test_shifted_header_resync_warning(tmp_path: Path):
+    bin_path, _, expected = _make_eis_bin_and_txt(
+        tmp_path, stem="shifted_eis", extra_shift=24
+    )
+    with pytest.warns(UserWarning, match="resynchronized"):
+        sig = CH650FImpedanceSpectrum.from_bin(bin_path)
+    np.testing.assert_allclose(sig.z_real, expected[:, 2], rtol=1e-7)
+
+
+def test_collections_mixed_inputs_folder_and_plotting(tmp_path: Path):
+    eis_dir = tmp_path / "run_dir"
+    eis_dir.mkdir()
+    eis_bin, eis_txt, _ = _make_eis_bin_and_txt(eis_dir, stem="cell_a")
+    cv_bin, cv_txt, _, _ = _make_cv_bin_and_txt(eis_dir, stem="cell_b")
+
+    # Mixed .bin + .txt with duplicate stem deduplication
+    eis_mixed = CH650FEIS.from_exported_files([eis_bin, eis_txt, eis_bin])
+    assert eis_mixed.signal_names == ["cell_a", "cell_a(1)", "cell_a(2)"]
+    assert len(eis_mixed.metadata) == 3
+    summary_df = eis_mixed.summary()
+    assert list(summary_df["source_format"]) == ["bin", "txt", "bin"]
+
+    # Dict mapping with custom labels
+    eis_dict = CH650FEIS.from_files({eis_bin: "Raw", eis_txt: "Exported"}, name="Compare")
+    assert eis_dict.name == "Compare"
+    assert eis_dict.signal_names == ["Raw", "Exported"]
+
+    # Folder scanning skips mismatched techniques cleanly
+    eis_folder = CH650FEIS.from_folder(eis_dir, pattern="*.bin")
+    assert eis_folder.signal_names == ["cell_a"]
+    cv_folder = CH650FCV.from_folder(eis_dir, pattern="*.bin")
+    assert cv_folder.signal_names == ["cell_b"]
+
+    with pytest.raises(ValueError, match="EIS"):
+        CH650FEIS.from_folder(eis_dir, pattern="*.bin", only_matching_technique=False)
+
+    # Plotting EIS
+    fig, _ = eis_mixed.plot_nyquist()
+    plt.close(fig)
+    fig, _ = eis_mixed.plot_bode()
+    plt.close(fig)
+
+    # Plotting CV & active segments
+    cv_mixed = CH650FCV.from_exported_files([cv_bin, cv_txt])
+    cv_mixed.set_active_segments([1, 2])
+    for mode in (0, 1, 2):
+        fig, _ = cv_mixed.plot(mode=mode)
+        plt.close(fig)
+
+    # Empty collection should not crash
+    empty_cv = CH650FCV()
+    assert empty_cv.summary().empty
+
+
+def test_error_handling_and_validation(tmp_path: Path):
+    eis_bin, eis_txt, _ = _make_eis_bin_and_txt(tmp_path, stem="eis_only")
+    cv_bin, _, _, _ = _make_cv_bin_and_txt(tmp_path, stem="cv_only")
+
+    with pytest.raises(ValueError, match="does not exist"):
+        ch650f.read_file(tmp_path / "missing.bin")
+
+    bad_ext = tmp_path / "data.csv"
+    bad_ext.write_text("a,b\n1,2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Unsupported CHI650F file extension"):
+        ch650f.read_file(bad_ext)
+
+    bad_magic = tmp_path / "bad_magic.bin"
+    bad_magic.write_bytes(b"\x00" * 2000)
+    with pytest.raises(ValueError, match="magic"):
+        ch650f.read_bin(bad_magic)
+
+    corrupted = tmp_path / "corrupted.bin"
+    raw = bytearray(eis_bin.read_bytes())
+    raw = raw[:-4]  # break payload length invariant
+    corrupted.write_bytes(bytes(raw))
+    with pytest.raises(ValueError, match="self-check failed"):
+        ch650f.read_bin(corrupted)
+
+    with pytest.raises(ValueError, match="expected 'CV'"):
+        CH650FVoltammegram.from_file(eis_bin)
+    with pytest.raises(ValueError, match="expected 'EIS'"):
+        CH650FImpedanceSpectrum.from_file(cv_bin)
+    with pytest.raises(ValueError, match="Expected a .bin file"):
+        CH650FEIS.from_bin(eis_txt)
+    with pytest.raises(ValueError, match="Expected a .txt file"):
+        CH650FEIS.from_txt(eis_bin)

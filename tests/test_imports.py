@@ -66,8 +66,16 @@ INSTRUMENT_NAMES = [
     "CaryAbsSpec",
     "CaryAbsSpecCollection",
     # CH Instruments
+    "ch650f",
     "chi660eCV",
     "chi660eEIS",
+    "CH650FEIS",
+    "CH650FCV",
+    "CH650FImpedanceSpectrum",
+    "CH650FVoltammegram",
+    "CH650FCVPlotArgs",
+    "ch650fEIS",
+    "ch650fCV",
     # Cytiva / GE Healthcare
     "Unicorn5Chrom",
     "Unicorn7Project",
@@ -133,6 +141,9 @@ def test_documented_full_module_paths():
         "dvrazer.instruments.Agilent.cary_winuv",
         "dvrazer.instruments.CH_Instruments",
         "dvrazer.instruments.CH_Instruments.chi660e",
+        "dvrazer.instruments.CH_Instruments.ch650f",
+        "dvrazer.instruments.CH_Instruments.ch650f.eis",
+        "dvrazer.instruments.CH_Instruments.ch650f.cv",
         "dvrazer.instruments.Cytiva",
         "dvrazer.instruments.Cytiva.unicorn5",
         "dvrazer.instruments.Cytiva.unicorn7",
@@ -155,7 +166,11 @@ def test_documented_full_module_paths():
 
 def test_short_and_long_imports_are_same_object():
     """The flat re-export must be the same class object, not a copy."""
-    from dvrazer.instruments import Unicorn7Chrom, chi660eCV
+    from dvrazer.instruments import CH650FCV, CH650FEIS, Unicorn7Chrom, chi660eCV
+    from dvrazer.instruments.CH_Instruments.ch650f import (
+        CH650FCV as long_CH650FCV,
+        CH650FEIS as long_CH650FEIS,
+    )
     from dvrazer.instruments.CH_Instruments.chi660e import chi660eCV as long_chi660eCV
     from dvrazer.instruments.Cytiva.unicorn7 import Unicorn7Chrom as long_unicorn7
     from dvrazer.instruments.GE_Heathcare.unicorn7 import (
@@ -163,6 +178,8 @@ def test_short_and_long_imports_are_same_object():
     )
 
     assert chi660eCV is long_chi660eCV
+    assert CH650FEIS is long_CH650FEIS
+    assert CH650FCV is long_CH650FCV
     assert Unicorn7Chrom is long_unicorn7 is ge_unicorn7
 
 

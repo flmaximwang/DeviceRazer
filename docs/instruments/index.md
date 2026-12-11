@@ -11,6 +11,7 @@ in `__all__`).
 | **Agilent** | ChemStation HPLC | CSV (UTF-16 LE) | `instruments.Agilent.chemstation_processor` |
 | **Agilent** | Cary WinUV (Cary 100/300) | CSV | `instruments.Agilent.cary_winuv` |
 | **CH Instruments** | CHI660E electrochemical workstation | TXT | `instruments.CH_Instruments.chi660e` |
+| **CH Instruments** | CHI650F electrochemical workstation | BIN, TXT | `instruments.CH_Instruments.ch650f` |
 | **Cytiva (GE Healthcare)** | ÄKTA / Unicorn 5, 7 | XLS, ASC, TXT (UTF-16 LE) | `instruments.Cytiva.unicorn5`, `instruments.Cytiva.unicorn7` (re-exports `instruments.GE_Heathcare.unicorn5/7`; both are equivalent) |
 | **Molecular Devices** | SoftMax Pro | TXT (UTF-16 LE), XLS | `instruments.MolecularDevices.softmax_pro` |
 | **Thermo Fisher** | NanoDrop 2000 | TSV | `instruments.ThermoFisher.nanodrop2000` |
@@ -25,7 +26,8 @@ above:
 from dvrazer.instruments import (
     ChemStChrom,          # Agilent ChemStation
     CaryAbsSpecCollection,# Agilent Cary WinUV
-    chi660eCV, chi660eEIS,# CH Instruments
+    chi660eCV, chi660eEIS,# CH Instruments CHI660E
+    CH650FCV, CH650FEIS, ch650f,  # CH Instruments CHI650F (.bin / .txt)
     Unicorn5Chrom,        # Cytiva / GE Healthcare Unicorn 5
     Unicorn7Project, Unicorn7Chrom,  # Cytiva / GE Healthcare Unicorn 7
     SoftMaxPro_Project, SoftMaxPro_Protocol,
@@ -57,6 +59,11 @@ symbol.
   - Cyclic voltammetry: `instruments.CH_Instruments.chi660e.chi660eCV`
   - Impedance spectroscopy: `instruments.CH_Instruments.chi660e.chi660eEIS`
   - Page: [CHI660E](chi660e.md)
+- **CHI650F** — electrochemical workstation (.bin, .txt)
+  - Cyclic voltammetry: `instruments.CH_Instruments.ch650f.CH650FCV`, `CH650FVoltammegram`
+  - Impedance spectroscopy: `instruments.CH_Instruments.ch650f.CH650FEIS`, `CH650FImpedanceSpectrum`
+  - Auto-dispatch helpers: `instruments.CH_Instruments.ch650f.read_file`, `read_bin`, `read_txt`
+  - Page: [CHI650F](ch650f.md)
 
 ### Cytiva / GE Healthcare
 
@@ -100,7 +107,7 @@ symbol.
 |-----------|---------------|---------------|-------------|
 | UV-Vis spectrum | `ContinuousSignal1D` | `Spectrum`, `AbsorbSpec` | NanoDrop 2000, SoftMax Pro |
 | Chromatogram (UV, Cond, pH) | `Signal1DCollection` | `Chrom` | ChemStation, Unicorn 5/7 |
-| Cyclic voltammogram | `SegmentedContinuousSignal1D` | `Voltammegram` | CHI660E |
-| Impedance spectrum | `Signal` | `ImpedanceSpectrum` | CHI660E |
+| Cyclic voltammogram | `SegmentedContinuousSignal1D` | `Voltammegram` | CHI660E, CHI650F |
+| Impedance spectrum | `Signal` | `ImpedanceSpectrum` | CHI660E, CHI650F |
 | Kinetic curve | `ContinuousSignal1D` | `KineticCurve` | SoftMax Pro |
 | Microplate read | `Matrix` | `MultiWellPlate` | SoftMax Pro, Multiskan FC |

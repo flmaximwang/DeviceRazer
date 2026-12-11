@@ -28,6 +28,7 @@ DOCS_PAGES = [
     "instruments/softmax-pro.md",
     "instruments/nanodrop2000.md",
     "instruments/chi660e.md",
+    "instruments/ch650f.md",
     "instruments/multiscan-fc.md",
     "development/contributing.md",
     "development/adding-an-instrument.md",

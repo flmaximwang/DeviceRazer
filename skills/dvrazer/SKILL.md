@@ -6,7 +6,7 @@ description: >-
   cyclic voltammetry, impedance (EIS), microplate endpoint/kinetic/spectrum
   reads and standard curves. Use whenever a script or notebook imports
   `dvrazer`, or the user wants to parse exports from Agilent ChemStation, Cary
-  WinUV, CHI660E, Unicorn 5/7, SoftMax Pro, NanoDrop 2000 or Multiskan FC, or
+  WinUV, CHI660E, CHI650F, Unicorn 5/7, SoftMax Pro, NanoDrop 2000 or Multiskan FC, or
   to interpolate, subtract, average, find peaks in or plot such signals.
 ---
 
@@ -42,6 +42,7 @@ clearer:
 from dvrazer import MultiWellPlate, ContinuousSignal1D, Signal1DCollection
 from dvrazer.instruments import (
     ChemStChrom, CaryAbsSpecCollection, chi660eCV, chi660eEIS,
+    CH650FCV, CH650FEIS, ch650f,
     Unicorn5Chrom, Unicorn7Project, Unicorn7Chrom,
     SoftMaxPro_Project, SoftMaxPro_Protocol,
     Nanodrop2000Workbook, MultiWellPlateFC,
