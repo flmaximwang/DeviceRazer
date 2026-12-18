@@ -151,8 +151,8 @@ sig.value_std                             # raw standard-deviation column (None 
 # Peak detection.
 peak_axis, peak_value = sig.get_peak_between(500, 600)
 
-# Signal arithmetic.
-result = sig1 + sig2      # add after interpolation
+# Signal arithmetic (preserves type(sig1) and propagates value_std).
+result = sig1 + sig2      # add after interpolation on the union axis
 result = sig1 * 2         # multiply by a scalar
 result = sig1 - blank     # subtract a blank
 result = sig1 / sig2      # divide after interpolation
@@ -171,8 +171,20 @@ sig.filter_by_moving_average(window=5)        # moving-average smoothing
   `value_std` directly). The views still support array-style access (`len`,
   iteration, `np.asarray`, `to_numpy`, arithmetic); use
   `signal.data.iloc[:, 1]` and `signal.value_std` for the raw arrays. Accessing
-  `signal.std` on a signal without a std column raises `ValueError` (only signals
-  produced by `average()` / `average_similar_signals()` carry a std).
+  `signal.std` on a signal without a std column raises `ValueError` (a signal
+  carries a `value_std` column when it comes from `average()` /
+  `average_similar_signals()`, when a 3rd column is supplied, or when it is an
+  arithmetic result derived from such a signal).
+- Arithmetic (`+`, `-`, `*`, `/`, reflected scalar operations, unary `+`/`-`,
+  and `blank_with`) preserves `type(self)` and propagates `value_std`
+  automatically using independent first-order Gaussian error propagation:
+  `hypot(sa, sb)` for addition/subtraction, `hypot(b * sa, a * sb)` for
+  multiplication, and `hypot(sa, (a / b) * sb) / |b|` for division, with
+  `|c / y| * (sy / |y|)` for reflected scalar division. A missing `value_std`
+  on one operand is treated as exact (`sigma = 0`), and the result has no
+  `Value_std` column only when neither operand has one. Signal-signal
+  operations require matching axis/value `name` and `unit` and evaluate on the
+  union of both axes.
 - `DiscreteSignal1D` holds discrete values (fractions); `SegmentedSignal1D`
   (with `SegmentedContinuousSignal1D`) holds multi-segment data such as
   voltammetry.

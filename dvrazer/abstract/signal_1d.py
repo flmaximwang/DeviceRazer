@@ -536,13 +536,14 @@ class ContinuousSignal1D_Base(Signal1D):
         ------
         ValueError
             信号没有 std 列 (只有 :meth:`average` / ``average_similar_signals()``
-            平均得到的信号才带标准偏差)。
+            平均得到的信号, 以及由这些信号派生的算术结果才带标准偏差)。
         """
         value_std = self.value_std
         if value_std is None:
             raise ValueError(
                 f"Signal '{self.name}' has no std column; "
-                "only averaged signals (average() / average_similar_signals()) carry a value_std"
+                "only averaged signals (average() / average_similar_signals()) "
+                "and arithmetic results derived from them carry a value_std"
             )
         values = np.asarray(self.data.iloc[:, 1], dtype=float)
         stds = np.asarray(value_std, dtype=float)
@@ -581,67 +582,166 @@ class ContinuousSignal1D_Base(Signal1D):
             value_unit=value_unit,
         )
 
+    @staticmethod
+    def _is_real_scalar(value) -> bool:
+        """Whether *value* is a real (non-boolean) scalar."""
+        return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
+            value, (bool, np.bool_)
+        )
+
+    def _values_array(self) -> np.ndarray:
+        return np.asarray(self.data.iloc[:, 1], dtype=float)
+
+    def _std_array(self) -> np.ndarray | None:
+        if self.value_std is None:
+            return None
+        return np.asarray(self.value_std, dtype=float).copy()
+
+    def _build_arithmetic_result(self, axis, values, std, name):
+        """Build an arithmetic result of the same concrete type as ``self``.
+
+        ``axis``, ``values`` and (when not ``None``) ``std`` are stored as
+        float columns; annotation limits are refreshed from the new data; and
+        the first two column headers are regenerated from the annotations so
+        an optional third ``"Value_std"`` column keeps its name.
+        """
+        data = {
+            "Axis": np.asarray(axis, dtype=float),
+            "Values": np.asarray(values, dtype=float),
+        }
+        if std is not None:
+            data["Value_std"] = np.asarray(std, dtype=float)
+        annotations = deepcopy(self.description_annotations)
+        if len(data["Axis"]) > 0:
+            annotations[0].limit = (
+                float(np.min(data["Axis"])),
+                float(np.max(data["Axis"])),
+            )
+            annotations[1].limit = (
+                float(np.min(data["Values"])),
+                float(np.max(data["Values"])),
+            )
+        result = type(self)(
+            data=pd.DataFrame(data),
+            name=name,
+            description_annotations=annotations,
+        )
+        result.update_data_headers()
+        return result
+
+    def _align_signals(self, other: "ContinuousSignal1D_Base", operation: str):
+        """Validate descriptions and align two signals on their union axis."""
+        self._validate_same_descriptions(other, operation)
+        merged_axis = self._merged_axis(self, other)
+        self_values = np.asarray(self[merged_axis], dtype=float)
+        other_values = np.asarray(other[merged_axis], dtype=float)
+        if self.value_std is None and other.value_std is None:
+            return (merged_axis, self_values, other_values, None, None)
+        self_std = (
+            np.asarray(self.std[merged_axis], dtype=float)
+            if self.value_std is not None
+            else np.zeros_like(merged_axis, dtype=float)
+        )
+        other_std = (
+            np.asarray(other.std[merged_axis], dtype=float)
+            if other.value_std is not None
+            else np.zeros_like(merged_axis, dtype=float)
+        )
+        return (merged_axis, self_values, other_values, self_std, other_std)
+
+    def _binary_signal_result(self, other, operation, value_op, std_op, name):
+        """Apply *value_op* / *std_op* to two aligned signals."""
+        axis, a, b, sa, sb = self._align_signals(other, operation)
+        values = value_op(a, b)
+        std = std_op(values, a, b, sa, sb) if sa is not None else None
+        return self._build_arithmetic_result(axis, values, std, name)
+
     def __add__(self, the_other, name=None):
-        if isinstance(the_other, (int, float)):
-            new_value = self.value + the_other
-            new_data = self.data.copy()
-            new_data.iloc[:, 1] = new_value
-            if self.value_std is not None:
-                new_data.iloc[:, 2] = self.value_std
-            result = type(self)(
-                data=new_data,
-                name=f"({self.name}) + ({the_other})" if name is None else name,
-                description_annotations=deepcopy(self.description_annotations),
+        if self._is_real_scalar(the_other):
+            values = self._values_array() + the_other
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                self._std_array(),
+                f"({self.name}) + ({the_other})" if name is None else name,
             )
-            return result
-        elif isinstance(the_other, ContinuousSignal1D):
-            if (
-                self.axis_annotation.name != the_other.axis_annotation.name
-                or self.axis_annotation.unit != the_other.axis_annotation.unit
-                or self.value_annotation.name != the_other.value_annotation.name
-                or self.value_annotation.unit != the_other.value_annotation.unit
-            ):
-                raise ValueError(
-                    "Only ContinuousSignal1D with the same axis and value name and unit can be added"
-                )
-            list_of_axes = [self.axis, the_other.axis]
-            merged_axis = np.unique(np.concatenate(list_of_axes))
-            merged_axis.sort()
-            merged_value = np.zeros_like(merged_axis)
-            for i, axis_i in enumerate(merged_axis):
-                merged_value[i] = self[axis_i] + the_other[axis_i]
-            merged_data = pd.DataFrame({"Axis": merged_axis, "Values": merged_value})
-            result = ContinuousSignal1D.from_data(
-                merged_data,
-                axis_name=self.axis_annotation.name,
-                axis_unit=self.axis_annotation.unit,
-                value_name=self.value_annotation.name,
-                value_unit=self.value_annotation.unit,
+        if isinstance(the_other, ContinuousSignal1D_Base):
+            return self._binary_signal_result(
+                the_other,
+                "added",
+                lambda a, b: a + b,
+                lambda values, a, b, sa, sb: np.hypot(sa, sb),
+                f"({self.name}) + ({the_other.name})" if name is None else name,
             )
-            result.name = (
-                f"({self.name}) + ({the_other.name})" if name is None else name
+        raise ValueError(
+            f"Unsupported type for addition: {type(the_other)}, only real "
+            "scalars and ContinuousSignal1D are supported"
+        )
+
+    def __radd__(self, other):
+        if self._is_real_scalar(other):
+            values = other + self._values_array()
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                self._std_array(),
+                f"({other}) + ({self.name})",
             )
-            return result
-        else:
-            raise ValueError(
-                f"Unsupported type for addition: {type(the_other)}, only int, float and ContinuousSignal1D are supported"
-            )
+        return NotImplemented
 
     def __neg__(self, name=None):
-        negated_data = self.data.copy()
-        negated_data.iloc[:, 1] = -negated_data.iloc[:, 1]
-        if self.value_std is not None:
-            negated_data.iloc[:, 2] = self.value_std
-        return type(self)(
-            data=negated_data,
-            name=f"-({self.name})" if name is None else name,
-            description_annotations=deepcopy(self.description_annotations),
+        values = -self._values_array()
+        return self._build_arithmetic_result(
+            self.axis,
+            values,
+            self._std_array(),
+            f"-({self.name})" if name is None else name,
+        )
+
+    def __pos__(self, name=None):
+        return self._build_arithmetic_result(
+            self.axis,
+            self._values_array(),
+            self._std_array(),
+            self.name if name is None else name,
         )
 
     def __sub__(self, the_other, name=None):
-        return self.__add__(-the_other, name=name)
+        if self._is_real_scalar(the_other):
+            values = self._values_array() - the_other
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                self._std_array(),
+                f"({self.name}) - ({the_other})" if name is None else name,
+            )
+        if isinstance(the_other, ContinuousSignal1D_Base):
+            return self._binary_signal_result(
+                the_other,
+                "subtracted",
+                lambda a, b: a - b,
+                lambda values, a, b, sa, sb: np.hypot(sa, sb),
+                f"({self.name}) - ({the_other.name})" if name is None else name,
+            )
+        raise ValueError(
+            f"Unsupported type for subtraction: {type(the_other)}, only real "
+            "scalars and ContinuousSignal1D are supported"
+        )
 
-    def _validate_same_descriptions(self, other: "ContinuousSignal1D", operation: str):
+    def __rsub__(self, other):
+        if self._is_real_scalar(other):
+            values = other - self._values_array()
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                self._std_array(),
+                f"({other}) - ({self.name})",
+            )
+        return NotImplemented
+
+    def _validate_same_descriptions(
+        self, other: "ContinuousSignal1D_Base", operation: str
+    ):
         """Raise if *other* cannot be combined element-wise with ``self``."""
         if (
             self.axis_annotation.name != other.axis_annotation.name
@@ -654,117 +754,105 @@ class ContinuousSignal1D_Base(Signal1D):
             )
 
     @staticmethod
-    def _merged_axis(*signals: "ContinuousSignal1D") -> np.ndarray:
+    def _merged_axis(*signals: "ContinuousSignal1D_Base") -> np.ndarray:
         """Union of the axes of several signals (sorted, without duplicates)."""
         axes = [np.asarray(signal.axis, dtype=float) for signal in signals]
         merged_axis = np.unique(np.concatenate(axes))
         merged_axis.sort()
         return merged_axis
 
-    @staticmethod
-    def _propagated_std(value, operands) -> np.ndarray:
-        """Standard deviation of a product / ratio from relative errors.
-
-        For both ``value = a * b`` and ``value = a / b`` the relative error
-        propagates as ``std(value) / |value| = sqrt((sa/a)^2 + (sb/b)^2)``.
-
-        Parameters
-        ----------
-        value : np.ndarray
-            Result of the product / ratio.
-        operands : iterable of (operand_value, operand_std)
-        """
-        value = np.asarray(value, dtype=float)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            relative_variance = np.zeros(value.shape, dtype=float)
-            for operand_value, operand_std in operands:
-                relative_variance = relative_variance + (
-                    np.asarray(operand_std, dtype=float)
-                    / np.asarray(operand_value, dtype=float)
-                ) ** 2
-        return np.abs(value) * np.sqrt(relative_variance)
-
     def __mul__(self, other, name=None):
-        if isinstance(other, (int, float)):
-            new_value = self.value * other
-            new_data = self.data.copy()
-            new_data.iloc[:, 1] = new_value
-            if self.value_std is not None:
-                new_data.iloc[:, 2] = self.value_std * abs(other)
-            result = type(self)(
-                data=new_data,
-                name=f"({self.name}) * ({other})" if name is None else name,
-                description_annotations=deepcopy(self.description_annotations),
+        if self._is_real_scalar(other):
+            values = self._values_array() * other
+            std = self._std_array()
+            if std is not None:
+                std = std * abs(other)
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                std,
+                f"({self.name}) * ({other})" if name is None else name,
             )
-            return result
-        elif isinstance(other, ContinuousSignal1D):
-            self._validate_same_descriptions(other, "multiplied")
-            merged_axis = self._merged_axis(self, other)
-            self_values = np.asarray(self[merged_axis], dtype=float)
-            other_values = np.asarray(other[merged_axis], dtype=float)
-            merged_value = self_values * other_values
-            data = {"Axis": merged_axis, "Values": merged_value}
-            if self.value_std is not None and other.value_std is not None:
-                data["Value_std"] = self._propagated_std(
-                    merged_value,
-                    (
-                        (self_values, np.asarray(self.std[merged_axis], dtype=float)),
-                        (other_values, np.asarray(other.std[merged_axis], dtype=float)),
-                    ),
-                )
-            result = type(self)(
-                data=pd.DataFrame(data),
-                name=f"({self.name}) * ({other.name})" if name is None else name,
-                description_annotations=deepcopy(self.description_annotations),
+        if isinstance(other, ContinuousSignal1D_Base):
+            return self._binary_signal_result(
+                other,
+                "multiplied",
+                lambda a, b: a * b,
+                lambda values, a, b, sa, sb: np.hypot(b * sa, a * sb),
+                f"({self.name}) * ({other.name})" if name is None else name,
             )
-            return result
-        else:
-            raise ValueError(
-                f"Unsupported type for multiplication: {type(other)}, only int and float are supported"
+        raise ValueError(
+            f"Unsupported type for multiplication: {type(other)}, only real "
+            "scalars and ContinuousSignal1D are supported"
+        )
+
+    def __rmul__(self, other):
+        if self._is_real_scalar(other):
+            values = other * self._values_array()
+            std = self._std_array()
+            if std is not None:
+                std = std * abs(other)
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                std,
+                f"({other}) * ({self.name})",
             )
+        return NotImplemented
+
+    @staticmethod
+    def _divide_values(a, b):
+        if np.any(b == 0):
+            raise ValueError("Cannot divide by zero")
+        return a / b
+
+    @staticmethod
+    def _divide_std(values, a, b, sa, sb):
+        return np.hypot(sa, values * sb) / np.abs(b)
 
     def __truediv__(self, other, name=None):
-        if isinstance(other, (int, float)):
+        if self._is_real_scalar(other):
             if other == 0:
                 raise ValueError("Cannot divide by zero")
-            new_value = self.value / other
-            new_data = self.data.copy()
-            new_data.iloc[:, 1] = new_value
-            if self.value_std is not None:
-                new_data.iloc[:, 2] = self.value_std / abs(other)
-            result = type(self)(
-                data=new_data,
-                name=f"({self.name}) / ({other})" if name is None else name,
-                description_annotations=deepcopy(self.description_annotations),
+            values = self._values_array() / other
+            std = self._std_array()
+            if std is not None:
+                std = std / abs(other)
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                std,
+                f"({self.name}) / ({other})" if name is None else name,
             )
-            return result
-        elif isinstance(other, ContinuousSignal1D):
-            self._validate_same_descriptions(other, "divided")
-            merged_axis = self._merged_axis(self, other)
-            self_values = np.asarray(self[merged_axis], dtype=float)
-            other_values = np.asarray(other[merged_axis], dtype=float)
-            if np.any(other_values == 0):
+        if isinstance(other, ContinuousSignal1D_Base):
+            return self._binary_signal_result(
+                other,
+                "divided",
+                self._divide_values,
+                self._divide_std,
+                f"({self.name}) / ({other.name})" if name is None else name,
+            )
+        raise ValueError(
+            f"Unsupported type for division: {type(other)}, only real "
+            "scalars and ContinuousSignal1D are supported"
+        )
+
+    def __rtruediv__(self, other):
+        if self._is_real_scalar(other):
+            self_values = self._values_array()
+            if np.any(self_values == 0):
                 raise ValueError("Cannot divide by zero")
-            merged_value = self_values / other_values
-            data = {"Axis": merged_axis, "Values": merged_value}
-            if self.value_std is not None and other.value_std is not None:
-                data["Value_std"] = self._propagated_std(
-                    merged_value,
-                    (
-                        (self_values, np.asarray(self.std[merged_axis], dtype=float)),
-                        (other_values, np.asarray(other.std[merged_axis], dtype=float)),
-                    ),
-                )
-            result = type(self)(
-                data=pd.DataFrame(data),
-                name=f"({self.name}) / ({other.name})" if name is None else name,
-                description_annotations=deepcopy(self.description_annotations),
+            values = other / self_values
+            std = self._std_array()
+            if std is not None:
+                std = np.abs(values) * (std / np.abs(self_values))
+            return self._build_arithmetic_result(
+                self.axis,
+                values,
+                std,
+                f"({other}) / ({self.name})",
             )
-            return result
-        else:
-            raise ValueError(
-                f"Unsupported type for division: {type(other)}, only int and float are supported"
-            )
+        return NotImplemented
 
     def blank_with(self, blank, name=None):
         return self.__sub__(

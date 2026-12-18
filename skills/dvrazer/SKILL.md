@@ -140,12 +140,16 @@ Rules that bite:
    descending axis silently returns garbage (no error). Parsers that read
    descending exports (Cary) sort for you; if you build a signal from
    `df`, sort it first: `df.sort_values(df.columns[0])`.
-2. Signal ⊕ signal (`+ - * /`) requires identical axis **and** value
-   `name` + `unit` on both, else `ValueError`. `+`/`-` evaluate on the
-   union of both axes and return a plain `ContinuousSignal1D` (subclass
-   and std are dropped). Scalar operations keep the subclass and scale the std.
-3. `sig.std` raises `ValueError` unless the signal came from
-   `average()` / `average_similar_signals()` (or you supplied a 3rd column).
+2. Signal ⊕ signal (`+ - * /`) requires matching axis and value `name` +
+   `unit` on both, else `ValueError`. All four evaluate on the union of both
+   axes, preserve `type(self)` (e.g. `AbsorbSpec`), and propagate `value_std`
+   automatically using independent Gaussian error propagation; an operand
+   without `std` is treated as exact when the other has `std`. Scalar
+   operations (left and right) and unary `+`/`-` likewise preserve the
+   subclass and propagate `std`.
+3. `sig.std` raises `ValueError` unless the signal has a `value_std` column
+   (from `average()` / `average_similar_signals()`, a supplied 3rd column, or
+   arithmetic results derived from them).
 4. `filter_by_moving_average(window)` and `clean_by_moving_average(z)`
    **mutate the signal in place** and return `None`. Copy first
    (`copy.deepcopy(sig)`) if you need the original. `filter_by_moving_average`

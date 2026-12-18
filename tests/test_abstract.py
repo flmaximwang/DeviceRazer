@@ -30,18 +30,24 @@ from matplotlib.lines import Line2D
 
 from dvrazer import abstract
 from dvrazer.abstract.signal_1d import _InterpolateBetweenBounds
+from dvrazer.concrete import AbsorbSpec, ChromSig, Spectrum
 
 DATA_DIR = "tests/data"
 
 
 def make_continuous_signal(
-    axis, values, stds=None, name="signal", value_name="Absorbance"
+    axis,
+    values,
+    stds=None,
+    name="signal",
+    value_name="Absorbance",
+    cls=abstract.ContinuousSignal1D,
 ):
     """Build a small ``ContinuousSignal1D`` with Wavelength/Absorbance annotations."""
     data = {"Wavelength": list(axis), value_name: list(values)}
     if stds is not None:
         data["Value_std"] = list(stds)
-    return abstract.ContinuousSignal1D.from_data(
+    return cls.from_data(
         pd.DataFrame(data),
         axis_name="Wavelength",
         axis_unit="nm",
@@ -377,7 +383,62 @@ class TestFractionSignal:
 
 
 class TestContinuousSignal1DArithmetic:
-    """Regression tests for ``__mul__`` / ``__truediv__`` between two signals."""
+    """Arithmetic on continuous signals: values, std propagation and subclass."""
+
+    AXIS = np.array([0.0, 1.0, 2.0])
+    UNION_AXIS = np.array([0.0, 1.0, 1.5, 2.0])
+
+    @staticmethod
+    def _aligned(signal, axis):
+        """Interpolate a signal's raw values and std onto *axis*."""
+        signal_axis = np.asarray(signal.axis, dtype=float)
+        values = np.interp(
+            axis, signal_axis, np.asarray(signal.data.iloc[:, 1], dtype=float)
+        )
+        if signal.value_std is None:
+            stds = None
+        else:
+            stds = np.interp(
+                axis, signal_axis, np.asarray(signal.value_std, dtype=float)
+            )
+        return values, stds
+
+    def _pair(self, std_a=True, std_b=True, union=False):
+        a = make_continuous_signal(
+            [0.0, 1.0, 2.0],
+            [2.0, 4.0, 8.0],
+            stds=[0.2, 0.4, 0.8] if std_a else None,
+            name="a",
+        )
+        b = make_continuous_signal(
+            [0.0, 1.5, 2.0] if union else [0.0, 1.0, 2.0],
+            [1.0, 2.0, 4.0],
+            stds=[0.1, 0.2, 0.4] if std_b else None,
+            name="b",
+        )
+        return a, b
+
+    @staticmethod
+    def _assert_result(result, expected_values, expected_std, expected_name):
+        assert type(result) is abstract.ContinuousSignal1D
+        assert result.name == expected_name
+        if expected_std is not None:
+            assert result.data.shape[1] == 3
+            assert list(result.data.columns) == [
+                "Wavelength (nm)",
+                "Absorbance (AU)",
+                "Value_std",
+            ]
+            assert result.value_std is not None
+            np.testing.assert_allclose(np.asarray(result.value_std), expected_std)
+        else:
+            assert result.data.shape[1] == 2
+            assert list(result.data.columns) == [
+                "Wavelength (nm)",
+                "Absorbance (AU)",
+            ]
+            assert result.value_std is None
+        np.testing.assert_allclose(np.asarray(result.value), expected_values)
 
     def test_multiplication_without_std(self):
         signal = make_continuous_signal([0.0, 1.0, 2.0], [2.0, 4.0, 8.0], name="s")
@@ -468,6 +529,12 @@ class TestContinuousSignal1DArithmetic:
             [0.0, 1.0], [1.0, 2.0], name="b", value_name="Transmittance"
         )
         with pytest.raises(ValueError):
+            a + b
+        with pytest.raises(ValueError):
+            a - b
+        with pytest.raises(ValueError):
+            a.blank_with(b)
+        with pytest.raises(ValueError):
             a * b
         with pytest.raises(ValueError):
             a / b
@@ -477,6 +544,318 @@ class TestContinuousSignal1DArithmetic:
         b = make_continuous_signal([0.0, 1.0, 2.0], [1.0, 0.0, 4.0], name="b")
         with pytest.raises(ValueError):
             a / b
+
+    @pytest.mark.parametrize("union", [False, True])
+    def test_addition_subtraction_and_blank_with_propagate_std(self, union):
+        a, b = self._pair(union=union)
+        axis = self.UNION_AXIS if union else self.AXIS
+        a_values, a_std = self._aligned(a, axis)
+        b_values, b_std = self._aligned(b, axis)
+        expected_std = np.hypot(a_std, b_std)
+        self._assert_result(a + b, a_values + b_values, expected_std, "(a) + (b)")
+        self._assert_result(a - b, a_values - b_values, expected_std, "(a) - (b)")
+        self._assert_result(
+            a.blank_with(b), a_values - b_values, expected_std, "a blanked"
+        )
+
+    def test_addition_and_subtraction_without_std_stay_two_columns(self):
+        a, b = self._pair(std_a=False, std_b=False)
+        expected_values = np.array([2.0, 4.0, 8.0])
+        b_values = np.array([1.0, 2.0, 4.0])
+        self._assert_result(a + b, expected_values + b_values, None, "(a) + (b)")
+        self._assert_result(a - b, expected_values - b_values, None, "(a) - (b)")
+        self._assert_result(
+            a.blank_with(b), expected_values - b_values, None, "a blanked"
+        )
+
+    @pytest.mark.parametrize("union", [False, True])
+    @pytest.mark.parametrize("left_has_std", [True, False])
+    def test_one_sided_std_propagates_on_all_operators(self, left_has_std, union):
+        a, b = self._pair(std_a=left_has_std, std_b=not left_has_std, union=union)
+        axis = self.UNION_AXIS if union else self.AXIS
+        a_values, a_std = self._aligned(a, axis)
+        b_values, b_std = self._aligned(b, axis)
+        sa = a_std if a_std is not None else np.zeros_like(axis)
+        sb = b_std if b_std is not None else np.zeros_like(axis)
+
+        add = a + b
+        assert add.data.shape[1] == 3
+        np.testing.assert_allclose(np.asarray(add.value), a_values + b_values)
+        np.testing.assert_allclose(np.asarray(add.value_std), np.hypot(sa, sb))
+
+        sub = a - b
+        assert sub.data.shape[1] == 3
+        np.testing.assert_allclose(np.asarray(sub.value), a_values - b_values)
+        np.testing.assert_allclose(np.asarray(sub.value_std), np.hypot(sa, sb))
+
+        mul = a * b
+        assert mul.data.shape[1] == 3
+        np.testing.assert_allclose(np.asarray(mul.value), a_values * b_values)
+        np.testing.assert_allclose(
+            np.asarray(mul.value_std), np.hypot(b_values * sa, a_values * sb)
+        )
+
+        div = a / b
+        assert div.data.shape[1] == 3
+        quotient = a_values / b_values
+        np.testing.assert_allclose(np.asarray(div.value), quotient)
+        np.testing.assert_allclose(
+            np.asarray(div.value_std),
+            np.hypot(sa, quotient * sb) / np.abs(b_values),
+        )
+
+    def test_multiplication_std_is_finite_when_a_operand_is_zero(self):
+        zero_a = make_continuous_signal(
+            [0.0, 1.0, 2.0], [0.0, 4.0, 8.0], stds=[0.5, 0.4, 0.8], name="a"
+        )
+        b = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 3.0, 4.0], stds=[0.1, 0.2, 0.4], name="b"
+        )
+        result = zero_a * b
+        expected_std = np.hypot(
+            np.array([2.0, 3.0, 4.0]) * np.array([0.5, 0.4, 0.8]),
+            np.array([0.0, 4.0, 8.0]) * np.array([0.1, 0.2, 0.4]),
+        )
+        np.testing.assert_allclose(np.asarray(result.value_std), expected_std)
+        assert np.all(np.isfinite(np.asarray(result.value_std)))
+        assert result.value_std.iloc[0] == pytest.approx(1.0)
+
+        a = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 4.0, 8.0], stds=[0.1, 0.2, 0.4], name="a"
+        )
+        zero_b = make_continuous_signal(
+            [0.0, 1.0, 2.0], [0.0, 1.0, 2.0], stds=[0.5, 0.2, 0.3], name="b"
+        )
+        result = a * zero_b
+        expected_std = np.hypot(
+            np.array([0.0, 1.0, 2.0]) * np.array([0.1, 0.2, 0.4]),
+            np.array([2.0, 4.0, 8.0]) * np.array([0.5, 0.2, 0.3]),
+        )
+        np.testing.assert_allclose(np.asarray(result.value_std), expected_std)
+        assert np.all(np.isfinite(np.asarray(result.value_std)))
+        assert result.value_std.iloc[0] == pytest.approx(1.0)
+
+    def test_division_std_is_finite_when_numerator_is_zero(self):
+        a = make_continuous_signal(
+            [0.0, 1.0, 2.0], [0.0, 4.0, 8.0], stds=[0.5, 0.4, 0.8], name="a"
+        )
+        b = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 3.0, 4.0], stds=[0.1, 0.2, 0.4], name="b"
+        )
+        result = a / b
+        quotient = np.array([0.0, 4.0 / 3.0, 2.0])
+        expected_std = np.hypot(
+            np.array([0.5, 0.4, 0.8]),
+            quotient * np.array([0.1, 0.2, 0.4]),
+        ) / np.array([2.0, 3.0, 4.0])
+        np.testing.assert_allclose(np.asarray(result.value), quotient)
+        np.testing.assert_allclose(np.asarray(result.value_std), expected_std)
+        assert np.all(np.isfinite(np.asarray(result.value_std)))
+        assert result.value_std.iloc[0] == pytest.approx(0.25)
+
+    @pytest.mark.parametrize("signal_cls", [AbsorbSpec, Spectrum, ChromSig])
+    def test_arithmetic_preserves_concrete_subclass(self, signal_cls):
+        holo = make_continuous_signal(
+            [0.0, 1.0, 2.0],
+            [2.0, 4.0, 8.0],
+            stds=[0.2, 0.4, 0.8],
+            name="holo",
+            cls=signal_cls,
+        )
+        apo = make_continuous_signal(
+            [0.0, 1.0, 2.0],
+            [1.0, 2.0, 4.0],
+            stds=[0.1, 0.2, 0.4],
+            name="apo",
+            cls=signal_cls,
+        )
+        results = [
+            holo - apo,
+            holo + apo,
+            holo * apo,
+            holo / apo,
+            holo.blank_with(apo),
+            -holo,
+            +holo,
+            holo + 2.0,
+            2.0 + holo,
+            holo - 2.0,
+            2.0 - holo,
+            holo * 2.0,
+            2.0 * holo,
+            holo / 2.0,
+            2.0 / holo,
+        ]
+        for result in results:
+            assert type(result) is signal_cls
+
+    def test_absorb_spec_result_updates_limits_and_draws_std_band(self):
+        holo = make_continuous_signal(
+            [0.0, 1.0, 2.0],
+            [2.0, 4.0, 8.0],
+            stds=[0.2, 0.4, 0.8],
+            name="holo",
+            cls=AbsorbSpec,
+        )
+        apo = make_continuous_signal(
+            [0.0, 1.0, 2.0],
+            [1.0, 2.0, 4.0],
+            stds=[0.1, 0.2, 0.4],
+            name="apo",
+            cls=AbsorbSpec,
+        )
+        result = holo - apo
+        assert type(result) is AbsorbSpec
+        np.testing.assert_allclose(np.asarray(result.value), [1.0, 2.0, 4.0])
+        np.testing.assert_allclose(
+            np.asarray(result.value_std),
+            np.hypot([0.2, 0.4, 0.8], [0.1, 0.2, 0.4]),
+        )
+        assert result.axis_annotation.limit == (0.0, 2.0)
+        assert result.value_annotation.limit == (1.0, 4.0)
+        assert holo.value_annotation.limit == (2.0, 8.0)
+        fig, ax = plt.subplots()
+        try:
+            handle = result.plot_at(ax)
+            assert handle is not None
+            assert len(ax.collections) == 1
+        finally:
+            plt.close(fig)
+
+    @pytest.mark.parametrize("scalar", [2.0, -2.0, 0, 1.5])
+    def test_scalar_operations_propagate_std_and_name(self, scalar):
+        signal = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 4.0, 8.0], stds=[0.2, 0.4, 0.8], name="s"
+        )
+        values = np.array([2.0, 4.0, 8.0])
+        stds = np.array([0.2, 0.4, 0.8])
+        self._assert_result(
+            signal + scalar, values + scalar, stds, f"(s) + ({scalar})"
+        )
+        self._assert_result(
+            scalar + signal, scalar + values, stds, f"({scalar}) + (s)"
+        )
+        self._assert_result(
+            signal - scalar, values - scalar, stds, f"(s) - ({scalar})"
+        )
+        self._assert_result(
+            scalar - signal, scalar - values, stds, f"({scalar}) - (s)"
+        )
+        self._assert_result(
+            signal * scalar,
+            values * scalar,
+            stds * abs(scalar),
+            f"(s) * ({scalar})",
+        )
+        self._assert_result(
+            scalar * signal,
+            scalar * values,
+            stds * abs(scalar),
+            f"({scalar}) * (s)",
+        )
+        if scalar != 0:
+            self._assert_result(
+                signal / scalar,
+                values / scalar,
+                stds / abs(scalar),
+                f"(s) / ({scalar})",
+            )
+            quotient = scalar / values
+            self._assert_result(
+                scalar / signal,
+                quotient,
+                np.abs(quotient) * (stds / np.abs(values)),
+                f"({scalar}) / (s)",
+            )
+
+    def test_unary_operations_preserve_std_and_name(self):
+        signal = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 4.0, 8.0], stds=[0.2, 0.4, 0.8], name="s"
+        )
+        values = np.array([2.0, 4.0, 8.0])
+        stds = np.array([0.2, 0.4, 0.8])
+        self._assert_result(-signal, -values, stds, "-(s)")
+        self._assert_result(+signal, values, stds, "s")
+
+    def test_scalar_operations_accept_numpy_scalars(self):
+        signal = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 4.0, 8.0], stds=[0.2, 0.4, 0.8], name="s"
+        )
+        self._assert_result(
+            signal + np.float64(2.5), [4.5, 6.5, 10.5], [0.2, 0.4, 0.8], "(s) + (2.5)"
+        )
+        self._assert_result(
+            np.int64(2) * signal, [4.0, 8.0, 16.0], [0.4, 0.8, 1.6], "(2) * (s)"
+        )
+        self._assert_result(
+            signal / np.float64(2.0), [1.0, 2.0, 4.0], [0.1, 0.2, 0.4], "(s) / (2.0)"
+        )
+        self._assert_result(
+            np.float64(2.0) / signal,
+            [1.0, 0.5, 0.25],
+            [0.1, 0.05, 0.025],
+            "(2.0) / (s)",
+        )
+
+    def test_scalar_division_by_zero_raises(self):
+        signal = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 4.0, 8.0], stds=[0.2, 0.4, 0.8], name="s"
+        )
+        with pytest.raises(ValueError, match="Cannot divide by zero"):
+            signal / 0
+        with pytest.raises(ValueError, match="Cannot divide by zero"):
+            signal / np.float64(0.0)
+        zero_signal = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 0.0, 8.0], name="zero"
+        )
+        with pytest.raises(ValueError, match="Cannot divide by zero"):
+            1 / zero_signal
+        with pytest.raises(ValueError, match="Cannot divide by zero"):
+            1.0 / zero_signal
+
+    def test_scalar_operations_on_integer_dtype_signal_columns(self):
+        signal = make_continuous_signal([0, 1, 2], [2, 4, 8], name="s")
+        assert signal.data.iloc[:, 0].dtype == np.int64
+        assert signal.data.iloc[:, 1].dtype == np.int64
+        values = np.array([2.0, 4.0, 8.0])
+        self._assert_result(signal + 1, values + 1, None, "(s) + (1)")
+        self._assert_result(1 + signal, 1 + values, None, "(1) + (s)")
+        self._assert_result(signal - 1, values - 1, None, "(s) - (1)")
+        self._assert_result(1 - signal, 1 - values, None, "(1) - (s)")
+        self._assert_result(signal * 2, values * 2, None, "(s) * (2)")
+        self._assert_result(2 * signal, 2 * values, None, "(2) * (s)")
+        self._assert_result(signal / 2, values / 2, None, "(s) / (2)")
+        self._assert_result(2 / signal, 2 / values, None, "(2) / (s)")
+        self._assert_result(-signal, -values, None, "-(s)")
+        self._assert_result(+signal, values, None, "s")
+
+        for result in (signal + 1, signal * 2, signal / 2, -signal, +signal):
+            assert result.data.iloc[:, 0].dtype == np.float64
+            assert result.data.iloc[:, 1].dtype == np.float64
+
+        signal_with_std = make_continuous_signal(
+            [0, 1, 2], [2, 4, 8], stds=[1, 2, 3], name="s"
+        )
+        result = signal_with_std * 2
+        np.testing.assert_allclose(np.asarray(result.value), [4.0, 8.0, 16.0])
+        np.testing.assert_allclose(np.asarray(result.value_std), [2.0, 4.0, 6.0])
+        assert result.data.iloc[:, 2].dtype == np.float64
+
+    @pytest.mark.parametrize("bad", [True, np.bool_(True), [1.0, 2.0, 3.0]])
+    def test_unsupported_operand_types_raise_value_error(self, bad):
+        signal = make_continuous_signal(
+            [0.0, 1.0, 2.0], [2.0, 4.0, 8.0], stds=[0.2, 0.4, 0.8], name="s"
+        )
+        for operation in (
+            lambda: signal + bad,
+            lambda: signal - bad,
+            lambda: signal * bad,
+            lambda: signal / bad,
+        ):
+            with pytest.raises(ValueError):
+                operation()
+        with pytest.raises(TypeError):
+            bad + signal
 
 
 class TestIntegrateBetween:
