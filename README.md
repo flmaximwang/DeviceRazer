@@ -22,12 +22,25 @@ across instruments.
 
 ## Installation
 
+Install the `dvrazer` CLI and library with [uv](https://docs.astral.sh/uv/)
+(recommended: it installs the package, its self-contained Python runtime and
+the `dvrazer` command on your `PATH` in one step):
+
+```bash
+uv tool install git+https://github.com/flmaximwang/DVRazer.git
+
+# Editable install from a local checkout (development).
+uv tool install -e .
+```
+
+`pip` works too if you prefer to manage the environment yourself:
+
 ```bash
 pip install git+https://github.com/flmaximwang/DVRazer.git
 ```
 
 Requirements: Python ≥ 3.12, `numpy`, `pandas`, `matplotlib`, `scipy`,
-`scikit-learn`, `pyimpspec`, `schemdraw`, `python-calamine` and `xlrd`. `xlrd` is the Excel
+`scikit-learn`, `pyimpspec`, `schemdraw` and `xlrd`. `xlrd` is the Excel
 engine that reads the Unicorn 5 `.xls` exports (the parser calls
 `pandas.read_excel` on them).
 
@@ -70,38 +83,57 @@ Use `from_data(...)` to build a signal from an existing `pandas.DataFrame`. The
 [Signal1D](docs/concepts/signal-1d.md) page covers interpolation, arithmetic,
 peak detection and filtering.
 
-## Docs, examples and skills ship with the package
+## Query bundled docs, examples and data from the CLI
 
-The English documentation, the runnable examples and the agent skills are bundled
-inside the installed `dvrazer` package, so an agent (or a human) can always find
-the material that matches the installed version:
+The English documentation and runnable examples ship inside the installed
+`dvrazer` package, and the `dvrazer` command exposes them directly. Coding
+agents (and humans) can **query the bundled documentation, inspect runnable
+examples, and summarize instrument data files without opening the repository or
+guessing an interpreter path**:
+
+```bash
+dvrazer docs                                  # list every bundled docs page
+dvrazer docs --search "impedance"             # search all docs for a phrase
+dvrazer docs instruments/softmax-pro          # print one page (path or unique stem)
+dvrazer examples                              # list the runnable example scripts
+dvrazer examples softmax_pro/cuvette/example  # print a script's source
+dvrazer examples softmax_pro/cuvette/example.py --copy-to ./work
+dvrazer inspect data/20261224.sda             # summarize an instrument export
+dvrazer inspect data/20261224.sda --json      # machine-readable summary
+dvrazer info                                  # version, python, docs and examples paths
+```
+
+`dvrazer path <docs|examples|python>` prints a single resolved path — the
+`uv tool` interpreter is `dvrazer path python` (for example
+`~/.local/share/uv/tools/dvrazer/bin/python`), so you can run an analysis script
+directly without maintaining a separate virtual environment:
+
+```bash
+"$(dvrazer path python)" analysis.py
+# equivalent to: ~/.local/share/uv/tools/dvrazer/bin/python analysis.py
+```
+
+Python callers can keep using the library API, which points at the same bundled
+material:
 
 ```python
 import dvrazer
 
 dvrazer.bundle_path("docs")      # pathlib.Path to the bundled docs
 dvrazer.bundle_path("examples")  # pathlib.Path to the bundled examples
-dvrazer.bundle_path("skills")    # pathlib.Path to the bundled skills
 ```
 
-`bundle_path(kind)` looks in the installed package first and falls back to the
-repository checkout for editable / development installs; if neither exists it
-raises `FileNotFoundError`.
-
-## Agent skills
-
-The bundled `skills/` directory contains Agent Skills for coding agents:
-`skills/dvrazer` covers using the library (instrument exports, interpolation,
-plotting modes and annotations), and `skills/dvrazer-add-instrument` covers adding
-or fixing a parser in this repository. When you change import paths, factory
-methods, return types or plotting behaviour, update the matching skill files too —
-see [skills/README.md](skills/README.md).
+`bundle_path(kind)` accepts `"docs"` or `"examples"`; it looks in the installed
+package first and falls back to the repository checkout for editable /
+development installs, and raises `FileNotFoundError` when neither exists. See
+[CLI & bundled docs and examples](docs/index.md#cli--bundled-docs-and-examples)
+for the full command reference.
 
 ## Supported instruments
 
-Agilent ChemStation HPLC and Cary WinUV, CH Instruments CHI660E, Cytiva / GE
-Healthcare Unicorn 5 and 7, Molecular Devices SoftMax Pro, and Thermo Fisher
-NanoDrop 2000 and Multiskan FC. See
+Agilent ChemStation HPLC and Cary WinUV, CH Instruments CHI660E and CHI650F,
+Cytiva / GE Healthcare Unicorn 5 and 7, Molecular Devices SoftMax Pro, and
+Thermo Fisher NanoDrop 2000 and Multiskan FC. See
 [Supported instruments](docs/instruments/index.md) for data formats, module paths
 and the flat-import list.
 

@@ -21,8 +21,7 @@ cond_signal = chrom["Cond"]
 
 `from_xls` reads the `Curves` sheet with `pandas.read_excel`. Legacy `.xls`
 workbooks are handled by the `xlrd` engine, which is a declared dependency of
-the project; `python-calamine` is declared as well but is not the engine used
-for these files.
+the project.
 
 ## Unicorn 7
 

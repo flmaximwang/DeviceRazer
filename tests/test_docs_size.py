@@ -33,6 +33,8 @@ DOCS_PAGES = [
     "development/contributing.md",
     "development/adding-an-instrument.md",
     "specs/agent-bundle.md",
+    "specs/softmax-pro-sda.md",
+    "specs/cli-and-uv-tool.md",
 ]
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")

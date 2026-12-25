@@ -2,14 +2,49 @@
 
 ## Installation
 
+Install with [uv](https://docs.astral.sh/uv/) to get the `dvrazer` CLI and a
+self-contained Python runtime:
+
+```bash
+uv tool install git+https://github.com/flmaximwang/DVRazer.git
+
+# Editable install from a local checkout (development).
+uv tool install -e .
+```
+
+`pip` works too if you manage the environment yourself:
+
 ```bash
 pip install git+https://github.com/flmaximwang/DVRazer.git
 ```
 
 Requirements: Python ≥ 3.12, `numpy`, `pandas`, `matplotlib`, `scipy`,
-`scikit-learn`, `pyimpspec`, `schemdraw`, `python-calamine` and `xlrd`. `xlrd` is the Excel
+`scikit-learn`, `pyimpspec`, `schemdraw` and `xlrd`. `xlrd` is the Excel
 engine that reads the Unicorn 5 `.xls` exports (the parser calls
 `pandas.read_excel` on them).
+
+The installed package ships the English docs and the runnable examples, and the
+`dvrazer` command exposes them from any directory:
+
+```bash
+dvrazer docs                       # list the bundled documentation pages
+dvrazer docs --search "peak"       # search the docs for a phrase
+dvrazer examples                   # list the runnable example scripts
+dvrazer info                       # version, python, docs and examples paths
+dvrazer path python                # the uv tool interpreter
+```
+
+`dvrazer path python` (e.g. `~/.local/share/uv/tools/dvrazer/bin/python`) lets
+you run an analysis script directly with the same interpreter that installed
+`dvrazer`, without maintaining a separate virtual environment:
+
+```bash
+"$(dvrazer path python)" analysis.py
+```
+
+See [CLI & bundled docs and examples](index.md#cli--bundled-docs-and-examples)
+for the full command reference, including `dvrazer inspect` for summarizing
+instrument data files.
 
 If you work on DVRazer itself, install the development environment with uv
 instead — see [Contributing](development/contributing.md).
@@ -108,6 +143,11 @@ python examples/chemstation_hplc/example.py
 # or
 cd examples/chemstation_hplc
 python example.py
+
+# From an installed uv tool, copy the script out and run it with the tool's
+# own interpreter:
+dvrazer examples chemstation_hplc/example.py --copy-to ./work
+"$(dvrazer path python)" ./work/example.py
 ```
 
 Most scripts write `example.png` next to the script. The exceptions are:

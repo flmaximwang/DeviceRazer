@@ -49,9 +49,11 @@ class MultiWellPlateFC(MultiWellPlate):
 6. **Document it.** Add `docs/instruments/<instrument>.md` with the data format,
    module path and flat import, then link it from both `docs/index.md` and
    `docs/instruments/index.md` (and add the vendor row to the instrument table).
-7. **Update the skills.** A new parser affects the reading instructions in
-   `skills/dvrazer`; follow the parser conventions in
-   `skills/dvrazer-add-instrument`.
+7. **Surface it in the CLI.** Add the instrument to `dvrazer inspect`'s
+   `--format` choices and auto-detection in `_dvrazer_cli.py`, so an agent can
+   summarize its files with `dvrazer inspect <file>`. The docs you added in
+   step 6 and the example from step 5 are what `dvrazer docs` and
+   `dvrazer examples` print; keep them in sync with the parser.
 
 ## Keep the layers clean
 

@@ -36,7 +36,8 @@ uv run pytest tests/test_abstract.py
 
 The package is split into `abstract/` (the core data model), `concrete/` (domain
 signal types), `instruments/` (vendor parsers) and `utils/` (helpers), plus the
-top-level `bundle.py` that locates the shipped docs / examples / skills bundle.
+top-level `bundle.py` that locates the shipped docs and examples bundles and the
+top-level `_dvrazer_cli.py` that implements the `dvrazer` command-line tool.
 Dependencies point one way: `instruments → concrete → abstract`. See
 [Architecture](../concepts/architecture.md) for the full tree and conventions.
 
@@ -50,8 +51,13 @@ Dependencies point one way: `instruments → concrete → abstract`. See
 - The `GE_Heathcare/` directory has a typo (it should be `Healthcare`) and is kept
   as-is for compatibility.
 - When you change import paths, factory methods, return types or plotting
-  behaviour, update the matching files under `skills/` too — see
-  [skills/README.md](../../skills/README.md).
+  behaviour, update the matching pages under `docs/` and the runnable scripts
+  under `examples/` too. They are the single source of truth for agents and
+  humans, and they ship inside the wheel (`dvrazer docs`, `dvrazer examples`).
+- The `dvrazer` CLI (`_dvrazer_cli.py`) is stdlib-only on import so that
+  `dvrazer docs`, `dvrazer examples`, `dvrazer path` and `dvrazer info` stay
+  fast; keep heavy imports (`numpy`, `pandas`, …) inside handlers such as
+  `dvrazer inspect`.
 
 ## Commit rules
 

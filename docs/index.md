@@ -50,7 +50,7 @@ New here? Start with [Getting started](getting-started.md).
 | [Agilent ChemStation](instruments/chemstation.md) | ChemStation HPLC exports |
 | [Agilent Cary WinUV](instruments/cary-winuv.md) | Cary 100/300 absorbance scans |
 | [Unicorn (ÄKTA)](instruments/unicorn.md) | Cytiva / GE Healthcare Unicorn 5 and 7 |
-| [SoftMax Pro](instruments/softmax-pro.md) | Molecular Devices plate-reader data and post-processing |
+| [SoftMax Pro](instruments/softmax-pro.md) | Molecular Devices plate-reader data (`.txt`/`.xls` exports and native `.sda` binary) and post-processing |
 | [NanoDrop 2000](instruments/nanodrop2000.md) | Thermo Fisher NanoDrop 2000 TSV exports |
 | [CHI660E](instruments/chi660e.md) | CH Instruments electrochemical workstation |
 | [CHI650F](instruments/chi650f.md) | CH Instruments CHI650F binary (`.bin`) and `.txt` exports |
@@ -67,50 +67,53 @@ New here? Start with [Getting started](getting-started.md).
 
 | Page | What it covers |
 |------|----------------|
-| [Agent bundle](specs/agent-bundle.md) | Long-form spec for shipping docs, examples and skills inside the `dvrazer` package (0.6.0) |
+| [Agent bundle](specs/agent-bundle.md) | Long-form 0.6.0 spec for shipping docs and examples inside the `dvrazer` package (its `skills/` part was later removed — see the CLI spec) |
+| [SoftMax Pro .sda support](specs/softmax-pro-sda.md) | Native SoftMax Pro `.sda` binary parsing, `SoftMaxPro_CuvetteSet`, and the unified `from_file`/`from_sda`/`from_txt` interface |
+| [uv tool CLI and bundle cleanup](specs/cli-and-uv-tool.md) | The `dvrazer` CLI, `uv tool` distribution, direct interpreter usage and removal of `skills/` |
 
-## Docs, examples and skills ship with the package
+## CLI & bundled docs and examples
 
-The documentation, runnable examples and agent skills are bundled inside the
-installed `dvrazer` package, so an agent (or a human) can always find the material
-that matches the installed version:
+The English documentation and runnable examples ship inside the installed
+`dvrazer` package, and the `dvrazer` command makes them usable from any
+directory without opening the repository or guessing an interpreter path. Coding
+agents (and humans) can query the bundled documentation, inspect runnable
+examples, and summarize instrument data files directly:
+
+```bash
+dvrazer docs                                  # list every bundled docs page
+dvrazer docs --search "impedance"             # search all docs for a phrase
+dvrazer docs instruments/softmax-pro          # print one page (path or unique stem)
+dvrazer examples                              # list the runnable example scripts
+dvrazer examples softmax_pro/cuvette/example  # print a script's source
+dvrazer examples softmax_pro/cuvette/example.py --copy-to ./work
+dvrazer inspect data/20261224.sda             # summarize an instrument export
+dvrazer inspect data/20261224.sda --json      # machine-readable summary
+dvrazer info                                  # version, python, docs and examples paths
+```
+
+`dvrazer path <docs|examples|python>` prints one resolved path per line, ready
+for shell substitution. The `uv tool` interpreter is `dvrazer path python` (for
+example `~/.local/share/uv/tools/dvrazer/bin/python`), so an analysis script can
+run directly with the same runtime that installed the docs — no separate
+virtual environment required:
+
+```bash
+"$(dvrazer path python)" analysis.py
+```
+
+Python callers can use the library API, which resolves the same bundled
+material:
 
 ```python
 import dvrazer
 
 docs = dvrazer.bundle_path("docs")          # .../dvrazer/_bundle/docs
 examples = dvrazer.bundle_path("examples")  # .../dvrazer/_bundle/examples
-skills = dvrazer.bundle_path("skills")      # .../dvrazer/_bundle/skills
 ```
 
-`dvrazer.bundle_path(kind)` accepts `"docs"`, `"examples"` or `"skills"`. It looks
-in the installed package first and falls back to the repository checkout for
-editable / development installs; if neither exists it raises `FileNotFoundError`.
-
-## Agent skills
-
-The `skills/` directory contains Agent Skills (`SKILL.md` plus reference documents)
-for coding agents such as Claude Code:
-
-| Skill | Purpose |
-|-------|---------|
-| `skills/dvrazer` | Using the library: reading each instrument's export (with the correct import paths), interpolation / arithmetic / averaging / peak finding, plotting modes and axis annotations |
-| `skills/dvrazer-add-instrument` | Adding or fixing an instrument parser inside this repository: code locations, parser conventions, synthetic-data tests, examples, docs and commit rules |
-
-To install them in Claude Code, symlink the skill directories (run from the
-repository root; symlinks keep the skills in sync with the checkout):
-
-```bash
-mkdir -p ~/.claude/skills && ln -s "$(pwd)/skills/dvrazer" "$(pwd)/skills/dvrazer-add-instrument" ~/.claude/skills/
-```
-
-The repository already carries `.claude/skills/dvrazer` as a checked-in symlink to
-`skills/dvrazer`, so Claude Code finds the main skill as soon as you open the
-checkout; the command above only adds it to other projects.
-
-When you change import paths, factory methods, return types or plotting behaviour,
-update the matching files under `skills/` too — see
-[skills/README.md](../skills/README.md).
+`dvrazer.bundle_path(kind)` accepts `"docs"` or `"examples"`. It looks in the
+installed package first and falls back to the repository checkout for editable /
+development installs; if neither exists it raises `FileNotFoundError`.
 
 ## License
 

@@ -11,15 +11,16 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy",
     "pandas",
-    "python-calamine",
     "xlrd>=2.0.1",
     "matplotlib",
-    "jupyterlab",
     "scipy",
     "scikit-learn",
     "pyimpspec>=5.0",
     "schemdraw>=0.19",
 ]
+
+[project.scripts]
+dvrazer = "_dvrazer_cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest"]
@@ -32,16 +33,16 @@ dev = [
 # ---------------------------------------------------------------------------
 # Agent bundle
 # ---------------------------------------------------------------------------
-# The repo keeps docs/, examples/ and skills/ at the top level so they stay
-# browsable in the checkout.  The wheel additionally ships a copy of each under
+# The repo keeps docs/ and examples/ at the top level so they stay browsable in
+# the checkout.  The wheel additionally ships a copy of each under
 # ``dvrazer/_bundle/`` so an agent that only has `pip install dvrazer` can find
-# the docs, runnable examples and skills that match the installed version; see
-# ``dvrazer.bundle_path()``.
+# the docs and runnable examples that match the installed version; see
+# ``dvrazer.bundle_path()``.  The top-level ``_dvrazer_cli.py`` is force-included
+# as well so the ``dvrazer`` console script works from an installed tool.
 [tool.hatch.build]
-# ``.claude/skills/dvrazer`` is a tracked symlink to ``skills/dvrazer``.  The
-# file walker de-duplicates directories by inode and would visit the symlink
-# first, pruning the real ``skills/dvrazer`` from the distribution.  Excluding
-# ``.claude`` up front (and not descending into it) keeps the real directory.
+# ``.claude`` may hold local agent-tool settings and symlinks into the checkout.
+# Excluding it up front (and not descending into it) keeps the build walk from
+# following symlinks into the distribution.
 #
 # ``.beads`` is the local issue-tracker database (Dolt).  Its backup files are
 # ignored by the nested ``.beads/.gitignore``, which the sdist file selection
@@ -63,9 +64,9 @@ exclude = [
 ]
 
 [tool.hatch.build.targets.wheel.force-include]
+"_dvrazer_cli.py" = "_dvrazer_cli.py"
 "docs" = "dvrazer/_bundle/docs"
 "examples" = "dvrazer/_bundle/examples"
-"skills" = "dvrazer/_bundle/skills"
 
 # ---------------------------------------------------------------------------
 # Tests

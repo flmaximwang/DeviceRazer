@@ -1,10 +1,10 @@
 """Tests for :func:`dvrazer.bundle_path`.
 
 The default suite runs against the working tree (editable install), so the
-top-level ``docs/``, ``examples/`` and ``skills/`` directories are reachable
-through the dev-checkout fallback.  The installed-location branch is simulated
-with ``tmp_path``: no wheel is built here, the slow build-and-install test
-lives in its own ticket.
+top-level ``docs/`` and ``examples/`` directories are reachable through the
+dev-checkout fallback.  The installed-location branch is simulated with
+``tmp_path``: no wheel is built here, the slow build-and-install test lives in
+its own ticket.
 """
 
 import importlib.resources
@@ -23,11 +23,11 @@ from dvrazer.bundle import bundle_path
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 #: Every kind accepted by ``bundle_path``.
-KINDS = ("docs", "examples", "skills")
+KINDS = ("docs", "examples")
 
 
 def _fake_checkout(tmp_path: pathlib.Path) -> pathlib.Path:
-    """Create a minimal repository checkout with the three bundle dirs."""
+    """Create a minimal repository checkout with the two bundle dirs."""
     root = tmp_path / "checkout"
     (root / "dvrazer").mkdir(parents=True)
     (root / "pyproject.toml").write_text("[build-system]\n", encoding="utf-8")
@@ -106,7 +106,7 @@ def test_missing_bundle_raises_filenotfound(tmp_path, monkeypatch):
     assert "docs" in message
     # The message must explain how the bundle is produced, not just fail.
     assert "wheel" in message
-    assert "docs/, examples/ and skills/" in message
+    assert "docs/ and examples/" in message
 
 
 @pytest.mark.parametrize("kind", ["", "doc", "Docs", "bundle", "docs ", "skills/"])
@@ -116,8 +116,18 @@ def test_unknown_kind_raises_value_error(kind):
         bundle_path(kind)  # type: ignore[arg-type]
 
     message = str(excinfo.value)
-    for valid in KINDS:
-        assert valid in message
+    assert message.endswith("valid kinds are: " + ", ".join(KINDS)), message
+
+
+def test_skills_is_no_longer_a_bundle_kind():
+    """The removed ``skills`` bundle is rejected like any other bad kind."""
+    with pytest.raises(ValueError) as excinfo:
+        bundle_path("skills")  # type: ignore[arg-type]
+
+    message = str(excinfo.value)
+    assert "skills" in message  # names the offending kind
+    # ``skills`` is not offered as a valid kind anymore.
+    assert message.endswith("valid kinds are: docs, examples"), message
 
 
 @pytest.mark.parametrize("kind", [None, 1, 1.5, b"docs", ["docs"]])

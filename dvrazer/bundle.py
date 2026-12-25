@@ -1,13 +1,13 @@
-"""Locate the docs/examples/skills bundle that ships with ``dvrazer``.
+"""Locate the docs/examples bundle that ships with ``dvrazer``.
 
 The wheel stores the agent bundle under ``dvrazer/_bundle/`` (see
 ``[tool.hatch.build.targets.wheel.force-include]`` in ``pyproject.toml``), so
-an installation made with ``pip install dvrazer`` / ``uv add dvrazer`` also
-carries the documentation, runnable examples and agent skills for exactly the
-installed version.  During development the package is imported straight from
-the checkout, where the same material lives in the top-level ``docs/``,
-``examples/`` and ``skills/`` directories instead.  :func:`bundle_path` hides
-that difference from callers.
+an installation made with ``pip install dvrazer`` / ``uv add dvrazer`` /
+``uv tool install dvrazer`` also carries the documentation and runnable
+examples for exactly the installed version.  During development the package is
+imported straight from the checkout, where the same material lives in the
+top-level ``docs/`` and ``examples/`` directories instead.  :func:`bundle_path`
+hides that difference from callers.
 """
 
 import importlib.resources
@@ -17,7 +17,7 @@ from typing import Literal, get_args
 __all__ = ["bundle_path"]
 
 #: Bundle directories that can be requested from :func:`bundle_path`.
-BundleKind = Literal["docs", "examples", "skills"]
+BundleKind = Literal["docs", "examples"]
 
 _BUNDLE_KINDS: tuple[str, ...] = get_args(BundleKind)
 _VALID_KINDS = ", ".join(_BUNDLE_KINDS)
@@ -69,13 +69,13 @@ def bundle_path(kind: BundleKind) -> pathlib.Path:
     Parameters
     ----------
     kind:
-        Which bundle to locate: ``"docs"``, ``"examples"`` or ``"skills"``.
+        Which bundle to locate: ``"docs"`` or ``"examples"``.
 
     Returns
     -------
     pathlib.Path
-        Directory containing the documentation, runnable examples or agent
-        skills that match the installed ``dvrazer`` version.
+        Directory containing the documentation or runnable examples that match
+        the installed ``dvrazer`` version.
 
     Raises
     ------
@@ -112,5 +112,5 @@ def bundle_path(kind: BundleKind) -> pathlib.Path:
         f"copy at dvrazer/_bundle/{kind} and for a development checkout at "
         f"<project-root>/{kind}. Installed distributions ship the bundle from "
         "the wheel build (for example `uv build` or `pip install .`); in a "
-        "source checkout keep docs/, examples/ and skills/ at the project root."
+        "source checkout keep docs/ and examples/ at the project root."
     )

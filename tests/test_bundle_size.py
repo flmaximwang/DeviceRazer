@@ -1,10 +1,10 @@
 """Guards for the agent bundle shipped inside the wheel.
 
-The build backend copies the top-level ``docs/``, ``examples/`` and ``skills/``
-directories into ``dvrazer/_bundle/`` inside the wheel (see
+The build backend copies the top-level ``docs/`` and ``examples/`` directories
+into ``dvrazer/_bundle/`` inside the wheel (see
 ``[tool.hatch.build.targets.wheel.force-include]`` in ``pyproject.toml``), so a
-``pip install dvrazer`` also carries the docs, runnable examples and agent
-skills that match the installed version.
+``pip install dvrazer`` also carries the docs and runnable examples that match
+the installed version.
 
 These tests only look at the source tree that feeds that copy.  They use
 ``pathlib`` and stdlib ``tomllib`` on purpose: no build, no network, no imports
@@ -19,9 +19,9 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: Top-level directories bundled into the wheel under ``dvrazer/_bundle/``.
-BUNDLE_DIRS = ("docs", "examples", "skills")
+BUNDLE_DIRS = ("docs", "examples")
 
-#: Hard cap for the bundle sources: docs + examples + skills.
+#: Hard cap for the bundle sources: docs + examples.
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024  # 5 MB
 
 #: Directories that never reach the wheel: hatchling skips bytecode caches and
@@ -47,7 +47,7 @@ def test_bundle_source_dir_exists(name):
 
 
 def test_bundle_size_is_under_5_mb():
-    """docs + examples + skills must stay under 5 MB.
+    """docs + examples must stay under 5 MB.
 
     The bundle is copied into every wheel, so a regression here makes the
     distribution heavy to download and to install.
@@ -67,16 +67,27 @@ def test_bundle_size_is_under_5_mb():
     )
 
 
-def test_pyproject_bundles_docs_examples_and_skills():
-    """The wheel target force-includes the three bundle directories."""
+def test_pyproject_bundles_docs_and_examples():
+    """The wheel target force-includes the two bundle dirs and the CLI module."""
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     force_include = pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
 
     assert force_include == {
+        "_dvrazer_cli.py": "_dvrazer_cli.py",
         "docs": "dvrazer/_bundle/docs",
         "examples": "dvrazer/_bundle/examples",
-        "skills": "dvrazer/_bundle/skills",
     }
+
+
+def test_skills_bundle_is_gone_from_pyproject_and_checkout():
+    """The removed ``skills/`` bundle is no longer built or kept around."""
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    force_include = pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+
+    assert "skills" not in force_include
+    assert not any("skills" in target for target in force_include.values())
+    assert not (REPO_ROOT / "skills").exists(), "skills/ should have been deleted"
+    assert not (REPO_ROOT / "tests" / "test_skill_symlink.py").exists()
 
 
 def test_gitignore_keeps_generated_files_out_of_the_bundle():

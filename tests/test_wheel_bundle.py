@@ -24,6 +24,7 @@ import sysconfig
 import tarfile
 import textwrap
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,10 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: Bundle directories exposed by :func:`dvrazer.bundle_path`.
-BUNDLE_KINDS = ("docs", "examples", "skills")
+BUNDLE_KINDS = ("docs", "examples")
+
+#: Console script entry point declared in ``[project.scripts]``.
+CONSOLE_SCRIPT = "dvrazer"
 
 # Runs inside the temporary venv, from a directory outside the checkout.  It
 # prints one JSON object; the assertions live in the test below so a failure
@@ -39,6 +43,7 @@ BUNDLE_KINDS = ("docs", "examples", "skills")
 _INSPECT_SCRIPT = textwrap.dedent(
     """
     import json
+    from importlib.metadata import distribution
 
     import dvrazer
 
@@ -73,11 +78,20 @@ _INSPECT_SCRIPT = textwrap.dedent(
             "chemstation_hplc/data/214.CSV",
             "chemstation_hplc/data/Fraction.csv",
         ),
-        "skills": ("dvrazer/SKILL.md",),
+    }
+
+    dist = distribution("dvrazer")
+    entry_points = {
+        ep.name: ep.value
+        for ep in dist.entry_points
+        if ep.group == "console_scripts"
     }
     print(json.dumps({
         "dvrazer_file": dvrazer.__file__,
-        "bundles": {kind: inspect(kind) for kind in ("docs", "examples", "skills")},
+        "bundles": {kind: inspect(kind) for kind in ("docs", "examples")},
+        "console_scripts": entry_points,
+        "cli_module": __import__("importlib.util", fromlist=["find_spec"])
+            .find_spec("_dvrazer_cli") is not None,
     }))
     """
 )
@@ -149,25 +163,41 @@ def _build_distribution(tmp_path: Path, uv: str) -> tuple[Path, Path]:
     return wheels[0], sdists[0]
 
 
-def _assert_sdist_ships_skill(sdist: Path) -> None:
-    """A wheel built from this sdist must be able to ship ``skills/dvrazer``.
-
-    ``.claude/skills/dvrazer`` is a tracked symlink to ``skills/dvrazer``.
-    Hatchling's file walker de-duplicates directories by inode; if it visits
-    the symlink first, the real ``skills/dvrazer`` is pruned from the sdist
-    and the wheel silently loses the main skill.
-    """
+def _assert_sdist_ships_cli_and_no_skills(sdist: Path) -> None:
+    """A wheel built from this sdist ships the CLI module and no ``skills/``."""
     with tarfile.open(sdist, "r:gz") as archive:
         members = archive.getnames()
 
-    assert any(name.endswith("/skills/dvrazer/SKILL.md") for name in members), (
-        f"the sdist at {sdist} is missing skills/dvrazer/SKILL.md:\n"
-        + "\n".join(name for name in members if "/skills/" in name)
+    assert any(name.endswith("/_dvrazer_cli.py") for name in members), (
+        f"the sdist at {sdist} is missing _dvrazer_cli.py"
+    )
+    leaked = [name for name in members if "/skills/" in name or name.endswith("/skills")]
+    assert leaked == [], (
+        f"the sdist at {sdist} still ships the removed skills/ directory: {leaked}"
     )
     leaked = [name for name in members if "/.claude/" in name]
     assert leaked == [], (
         f"the sdist at {sdist} contains the .claude symlink target: {leaked}"
     )
+
+
+def _assert_wheel_ships_cli_and_no_skills(wheel: Path) -> None:
+    """The built wheel has ``_dvrazer_cli.py``, its entry point, and no skills."""
+    with zipfile.ZipFile(wheel) as archive:
+        names = archive.namelist()
+        entry_points = [name for name in names if name.endswith(".dist-info/entry_points.txt")]
+        body = archive.read(entry_points[0]).decode("utf-8") if len(entry_points) == 1 else ""
+
+    assert "_dvrazer_cli.py" in names, (
+        f"the wheel at {wheel} is missing _dvrazer_cli.py:\n"
+        + "\n".join(sorted(names))
+    )
+    leaked = [name for name in names if "/skills/" in name or name.startswith("skills/")]
+    assert leaked == [], f"the wheel at {wheel} still ships skills/: {leaked}"
+
+    assert len(entry_points) == 1, f"the wheel at {wheel} has no entry_points.txt"
+    assert "[console_scripts]" in body, body
+    assert "dvrazer = _dvrazer_cli:main" in body, body
 
 
 def _create_venv(tmp_path: Path, uv: str) -> tuple[Path, Path]:
@@ -258,13 +288,12 @@ def _inspect_installed_bundle(tmp_path: Path, venv_python: Path) -> dict:
 
 
 def test_pyproject_keeps_dot_claude_out_of_the_build():
-    """Fast regression guard for the ``skills/dvrazer`` packaging fix.
+    """Fast regression guard keeping ``.claude`` out of the build.
 
-    ``.claude/skills/dvrazer`` is a tracked symlink to ``skills/dvrazer``.
-    Without excluding ``.claude`` from the build walk, hatchling de-duplicates
-    the two directories by inode, visits the symlink first and prunes the real
-    ``skills/dvrazer`` from the sdist, so the wheel loses the main skill.  The
-    slow test below proves the result; this one guards the setting itself.
+    ``.claude`` may hold local agent-tool settings and symlinks into the
+    checkout.  Excluding it from the build walk (and not descending into it)
+    keeps the distribution free of whatever is in there; the slow test below
+    proves the result, this one guards the setting itself.
     """
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     build = pyproject["tool"]["hatch"]["build"]
@@ -286,19 +315,38 @@ def test_local_issue_tracker_stays_out_of_the_build():
     assert "/.beads" in build["exclude"]
 
 
+def test_pyproject_declares_dvrazer_console_script():
+    """The ``dvrazer`` console script points at the stdlib-only CLI module."""
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert pyproject["project"]["scripts"] == {CONSOLE_SCRIPT: "_dvrazer_cli:main"}
+
+
+def test_pyproject_drops_unused_jupyter_dependencies():
+    """``jupyterlab`` and ``python-calamine`` are no longer declared."""
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dependencies = pyproject["project"]["dependencies"]
+    names = {dep.split("[", 1)[0].split(">", 1)[0].split("<", 1)[0].strip().lower() for dep in dependencies}
+
+    assert "jupyterlab" not in names, dependencies
+    assert "python-calamine" not in names, dependencies
+
+
 @pytest.mark.slow
 def test_wheel_ships_agent_bundle(tmp_path):
     """The installed wheel resolves every bundle inside the temp venv.
 
     This is the end-to-end proof behind ``DeviceRazer-cem.1`` and
     ``DeviceRazer-cem.2``: build the wheel, install it into an isolated venv,
-    then ask that installed copy where the docs, examples and skills are.
-    The sdist shipped next to the wheel is checked as well, because a wheel
-    built from it is what an index installs.
+    then ask that installed copy where the docs and examples are, and verify
+    the ``dvrazer`` console script and the shipped ``_dvrazer_cli.py``.  The
+    sdist shipped next to the wheel is checked as well, because a wheel built
+    from it is what an index installs.
     """
     uv = _uv()
     wheel, sdist = _build_distribution(tmp_path, uv)
-    _assert_sdist_ships_skill(sdist)
+    _assert_sdist_ships_cli_and_no_skills(sdist)
+    _assert_wheel_ships_cli_and_no_skills(wheel)
     venv_dir, venv_python = _create_venv(tmp_path, uv)
     _seed_runtime_dependencies(venv_python)
     _install_wheel(tmp_path, uv, venv_python, wheel)
@@ -340,3 +388,8 @@ def test_wheel_ships_agent_bundle(tmp_path):
         "the examples bundle has no example.py files: "
         f"{payload['bundles']['examples']}"
     )
+    assert payload["console_scripts"].get(CONSOLE_SCRIPT) == "_dvrazer_cli:main", (
+        f"the installed dvrazer has no {CONSOLE_SCRIPT!r} console script: "
+        f"{payload['console_scripts']}"
+    )
+    assert payload["cli_module"], "the installed dvrazer cannot import _dvrazer_cli"

@@ -16,20 +16,18 @@ base classes from ``abstract``).
 
 Agent bundle
 ------------
-Installed distributions also ship the documentation, runnable examples and
-agent skills that match the installed version.  :func:`bundle_path` tells you
-where they are::
+Installed distributions also ship the documentation and runnable examples that
+match the installed version.  :func:`bundle_path` tells you where they are::
 
     import dvrazer
 
     docs = dvrazer.bundle_path("docs")
     examples = dvrazer.bundle_path("examples")
-    skills = dvrazer.bundle_path("skills")
 
-``kind`` must be one of ``"docs"``, ``"examples"`` or ``"skills"``.  The copy
-installed with the package is preferred; in an editable/dev checkout the
-top-level directories of the repository are used instead.  A
-``FileNotFoundError`` is raised when neither location has the bundle.
+``kind`` must be one of ``"docs"`` or ``"examples"``.  The copy installed with
+the package is preferred; in an editable/dev checkout the top-level directories
+of the repository are used instead.  A ``FileNotFoundError`` is raised when
+neither location has the bundle.
 """
 
 from .abstract import *
