@@ -89,6 +89,7 @@ INSTRUMENT_NAMES = [
     "SoftMaxPro_Plate_Spectrum",
     "SoftMaxPro_Group",
     "SoftMaxPro_CuvetteData",
+    "SoftMaxPro_CuvetteSet",
     # Thermo Fisher
     "Nanodrop2000Workbook",
     "MultiWellPlateFC",
@@ -181,6 +182,24 @@ def test_short_and_long_imports_are_same_object():
     assert CHI650FEIS is long_CHI650FEIS
     assert CHI650FCV is long_CHI650FCV
     assert Unicorn7Chrom is long_unicorn7 is ge_unicorn7
+
+    from dvrazer.instruments import SoftMaxPro_CuvetteSet
+    from dvrazer.instruments.MolecularDevices import (
+        SoftMaxPro_CuvetteSet as md_SoftMaxPro_CuvetteSet,
+    )
+    from dvrazer.instruments.MolecularDevices.softmax_pro import (
+        SoftMaxPro_CuvetteSet as sp_SoftMaxPro_CuvetteSet,
+    )
+    from dvrazer.instruments.MolecularDevices.softmax_pro.cuvette import (
+        SoftMaxPro_CuvetteSet as cuv_SoftMaxPro_CuvetteSet,
+    )
+
+    assert (
+        SoftMaxPro_CuvetteSet
+        is md_SoftMaxPro_CuvetteSet
+        is sp_SoftMaxPro_CuvetteSet
+        is cuv_SoftMaxPro_CuvetteSet
+    )
 
 
 def test_one_liner_documented_imports():

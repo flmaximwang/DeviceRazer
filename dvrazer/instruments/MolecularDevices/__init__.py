@@ -7,6 +7,7 @@ from .softmax_pro import (
     SoftMaxPro_Group,
     SoftMaxPro_Protocol,
     SoftMaxPro_CuvetteData,
+    SoftMaxPro_CuvetteSet,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "SoftMaxPro_Group",
     "SoftMaxPro_Protocol",
     "SoftMaxPro_CuvetteData",
+    "SoftMaxPro_CuvetteSet",
 ]

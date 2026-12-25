@@ -13,7 +13,7 @@ in `__all__`).
 | **CH Instruments** | CHI660E electrochemical workstation | TXT | `instruments.CH_Instruments.chi660e` |
 | **CH Instruments** | CHI650F electrochemical workstation | BIN, TXT | `instruments.CH_Instruments.chi650f` |
 | **Cytiva (GE Healthcare)** | ÄKTA / Unicorn 5, 7 | XLS, ASC, TXT (UTF-16 LE) | `instruments.Cytiva.unicorn5`, `instruments.Cytiva.unicorn7` (re-exports `instruments.GE_Heathcare.unicorn5/7`; both are equivalent) |
-| **Molecular Devices** | SoftMax Pro | TXT (UTF-16 LE), XLS | `instruments.MolecularDevices.softmax_pro` |
+| **Molecular Devices** | SoftMax Pro | SDA (native binary), TXT (UTF-16 LE), XLS | `instruments.MolecularDevices.softmax_pro` |
 | **Thermo Fisher** | NanoDrop 2000 | TSV | `instruments.ThermoFisher.nanodrop2000` |
 | **Thermo Fisher** | Multiskan FC | TXT | `instruments.ThermoFisher.multiscan_fc` |
 
@@ -31,6 +31,7 @@ from dvrazer.instruments import (
     Unicorn5Chrom,        # Cytiva / GE Healthcare Unicorn 5
     Unicorn7Project, Unicorn7Chrom,  # Cytiva / GE Healthcare Unicorn 7
     SoftMaxPro_Project, SoftMaxPro_Protocol,
+    SoftMaxPro_CuvetteData, SoftMaxPro_CuvetteSet,
     Nanodrop2000Workbook, # Thermo Fisher
     MultiWellPlateFC,
 )
@@ -83,8 +84,17 @@ symbol.
 
 ### Molecular Devices
 
-- **SoftMax Pro** — microplate readers (.txt / .xls, UTF-16 LE)
+- **SoftMax Pro** — microplate readers and cuvette spectrophotometers
+  (`.sda` native binary, `.txt` / `.xls` UTF-16 LE)
   - Parser: `instruments.MolecularDevices.softmax_pro.SoftMaxPro_Project`
+  - Entry points: `SoftMaxPro_Project.from_file(path)` dispatches on the suffix;
+    `from_sda(path, section="Raw-Ref", mode="OD")` and `from_txt(path)` /
+    `from_xls(path)` (aliases `read_sda`, `read_txt`, `read_xls`); module-level
+    `read_file`, `read_sda`, `read_txt`
+  - `.sda`: cuvette-set sections (`SoftMaxPro_CuvetteSet`, signals named by
+    cuvette ID `"A1"`..`"B9"`, `.raw`/`.ref`/`.raw_ref`/`.view()`,
+    `.samples`/`.sample()`), reduction groups (`SoftMaxPro_Group`) and notes;
+    blocks named `"{experiment}/{section}"`
   - Supports: kinetic, endpoint and spectrum read modes
   - Supports: absorbance and fluorescence detection modes
   - Post-processing: `SoftMaxPro_Protocol` for standard curves and dilution fits
@@ -105,7 +115,7 @@ symbol.
 
 | Data type | Abstract base | Concrete type | Instruments |
 |-----------|---------------|---------------|-------------|
-| UV-Vis spectrum | `ContinuousSignal1D` | `Spectrum`, `AbsorbSpec` | NanoDrop 2000, SoftMax Pro |
+| UV-Vis spectrum | `ContinuousSignal1D` | `Spectrum`, `AbsorbSpec` | NanoDrop 2000, SoftMax Pro, SoftMax Pro cuvette (`SoftMaxPro_CuvetteData`, `.sda`) |
 | Chromatogram (UV, Cond, pH) | `Signal1DCollection` | `Chrom` | ChemStation, Unicorn 5/7 |
 | Cyclic voltammogram | `SegmentedContinuousSignal1D` | `Voltammegram` | CHI660E, CHI650F |
 | Impedance spectrum | `Signal` | `ImpedanceSpectrum` | CHI660E, CHI650F |

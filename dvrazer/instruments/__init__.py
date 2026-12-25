@@ -45,6 +45,7 @@ from .CH_Instruments import (
 from .Cytiva import Unicorn5Chrom, Unicorn7Chrom, Unicorn7Project
 from .MolecularDevices import (
     SoftMaxPro_CuvetteData,
+    SoftMaxPro_CuvetteSet,
     SoftMaxPro_Group,
     SoftMaxPro_Plate,
     SoftMaxPro_Plate_Endpoint,
@@ -91,6 +92,7 @@ __all__ = [
     "SoftMaxPro_Plate_Spectrum",
     "SoftMaxPro_Group",
     "SoftMaxPro_CuvetteData",
+    "SoftMaxPro_CuvetteSet",
     # Thermo Fisher
     "Nanodrop2000Workbook",
     "Nanodrop2000PlotArgs",
