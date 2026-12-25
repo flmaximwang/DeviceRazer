@@ -1,6 +1,6 @@
 # `uv tool` distribution, Agent-oriented CLI, and bundle cleanup
 
-Status: implemented (targeting dvrazer 0.7.x).
+Status: implemented (shipped in dvrazer 0.8.0).
 
 ## Motivation
 

@@ -1,6 +1,6 @@
 # Agent bundle: docs, examples and skills with dvrazer 0.6.0
 
-> **Later changes (0.7.0):** the `skills/` directory, the `"skills"` bundle kind
+> **Later changes (0.8.0):** the `skills/` directory, the `"skills"` bundle kind
 > and the `python-calamine` dependency were removed, and a stdlib-only `dvrazer`
 > CLI (`dvrazer docs`, `dvrazer examples`, `dvrazer path`, `dvrazer info`,
 > `dvrazer inspect`) was added. See
