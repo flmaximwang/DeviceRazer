@@ -27,11 +27,14 @@ The installed package ships the English docs and the runnable examples, and the
 `dvrazer` command exposes them from any directory:
 
 ```bash
-dvrazer docs                       # list the bundled documentation pages
-dvrazer docs --search "peak"       # search the docs for a phrase
-dvrazer examples                   # list the runnable example scripts
-dvrazer info                       # version, python, docs and examples paths
-dvrazer path python                # the uv tool interpreter
+dvrazer docs                                # list the bundled documentation pages
+dvrazer docs --search "peak"                # search the docs for a phrase
+dvrazer examples                            # list runnable examples with tags
+dvrazer examples --search "error band"      # search examples by keyword
+dvrazer examples --tag plot                 # filter examples by capability tag
+dvrazer inspect data/run.sda --snippet      # emit a runnable native starter script
+dvrazer info                                # version, python, docs and examples paths
+dvrazer path python                         # the uv tool interpreter
 ```
 
 `dvrazer path python` (e.g. `~/.local/share/uv/tools/dvrazer/bin/python`) lets
@@ -111,8 +114,25 @@ for working with groups of signals.
 
 ## Running the examples
 
-Complete runnable examples live in the `examples/` directory, one or more per
-instrument. The directory names below are the real paths in the repository:
+Complete runnable examples live in the `examples/` directory — both
+cross-instrument plotting recipes and instrument-specific scripts.
+
+### Cross-instrument plotting recipes (`examples/plotting/`)
+
+All four recipes use self-contained synthetic data and work out of the box (each
+writes `<stem>.png` next to the script, or to `-o`/`--output`). See
+[Plotting](plotting.md) for the API guide behind each pattern:
+
+| Recipe | Script | What it demonstrates |
+|--------|--------|----------------------|
+| **Replicate averaging & `±SD` band** | `examples/plotting/average_and_std_band.py` | `dropna()` before `average()`, automatic `Value_std` shading, `align_values()` padding |
+| **Difference spectrum & peaks** | `examples/plotting/diff_spectrum_with_peaks.py` | `sig_a - sig_b` error propagation, `align_value_limits = True`, `plot_peak_at()` |
+| **Native plot + overlays & inset** | `examples/plotting/native_plot_with_overlays.py` | `Signal.rescale()` reference lines/bands + native `inset_axes()` via `plot_with_collection_annotations_at()` |
+| **Multi-series orthogonal styles** | `examples/plotting/multi_series_styles.py` | `plot_args.cmap` + `ax.lines` linestyle restyling + two-dimension `Line2D` legend |
+
+### Instrument examples
+
+The directory names below are the real paths in the repository:
 
 | Instrument | Directory | Data source |
 |------------|-----------|-------------|
@@ -144,10 +164,15 @@ python examples/chemstation_hplc/example.py
 cd examples/chemstation_hplc
 python example.py
 
-# From an installed uv tool, copy the script out and run it with the tool's
-# own interpreter:
-dvrazer examples chemstation_hplc/example.py --copy-to ./work
-"$(dvrazer path python)" ./work/example.py
+# From an installed uv tool, discover by keyword/tag, copy a script out, and
+# run it with the tool's own interpreter:
+dvrazer examples --tag plot
+dvrazer examples plotting/average_and_std_band.py --copy-to ./work
+"$(dvrazer path python)" ./work/average_and_std_band.py
+
+# Or start directly from a real instrument export:
+dvrazer inspect data/20261224.sda --snippet > analyze.py
+"$(dvrazer path python)" analyze.py
 ```
 
 Most scripts write `example.png` next to the script. The exceptions are:
@@ -162,7 +187,8 @@ Most scripts write `example.png` next to the script. The exceptions are:
 
 ## Where to go next
 
-- [Plotting](plotting.md) — the plotting modes and figure layout.
+- [Plotting](plotting.md) — plotting modes, `±SD` error bands, peak markers,
+  native overlays, and runnable recipes.
 - [Multi-well plates](plates.md) — plate handling and calibration.
 - [Architecture](concepts/architecture.md) — how the package is organized.
 - [Supported instruments](instruments/index.md) — parsers and import paths.

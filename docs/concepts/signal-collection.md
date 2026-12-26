@@ -74,6 +74,6 @@ fig, ax = collection.plot()  # mode 0: all signals on one plot
 
 ## See also
 
-- [Plotting](../plotting.md) — modes 0/1/2 and `plot_args`.
+- [Plotting](../plotting.md) — modes 0/1/2, `plot_args`, replicate averaging, and native overlays.
 - [Signal1D](signal-1d.md) — the signals stored in a collection.
 - [Architecture](architecture.md) — where collections sit in the hierarchy.

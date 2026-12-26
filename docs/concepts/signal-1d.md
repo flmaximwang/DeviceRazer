@@ -193,4 +193,4 @@ sig.filter_by_moving_average(window=5)        # moving-average smoothing
 
 - [Description annotations](desc-anno.md) — axis and value annotations.
 - [Signal collections](signal-collection.md) — comparing many 1D signals.
-- [Plotting](../plotting.md) — plotting modes for collections.
+- [Plotting](../plotting.md) — plotting modes, `±SD` error bands, peak markers, and native overlays.
