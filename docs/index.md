@@ -29,7 +29,7 @@ New here? Start with [Getting started](getting-started.md).
 | Page | What it covers |
 |------|----------------|
 | [Getting started](getting-started.md) | Installation, a first example, and the bundled example scripts |
-| [Plotting](plotting.md) | The three plotting modes and `plot_args` |
+| [Plotting](plotting.md) | Plotting modes (0/1/2), `plot_args`, replicate `±SD` bands, peak markers, native overlays, and recipes |
 | [Multi-well plates](plates.md) | Reading plate data and calibration |
 
 ### Core concepts
@@ -83,11 +83,15 @@ examples, and summarize instrument data files directly:
 dvrazer docs                                  # list every bundled docs page
 dvrazer docs --search "impedance"             # search all docs for a phrase
 dvrazer docs instruments/softmax-pro          # print one page (path or unique stem)
-dvrazer examples                              # list the runnable example scripts
-dvrazer examples softmax_pro/cuvette/example  # print a script's source
+dvrazer examples                              # list runnable examples with tags
+dvrazer examples --search "error band"        # search examples by keyword
+dvrazer examples --instrument softmax_pro     # filter examples by instrument
+dvrazer examples --tag plot                   # filter examples by capability tag
+dvrazer examples plotting/average_and_std_band.py --print
 dvrazer examples softmax_pro/cuvette/example.py --copy-to ./work
-dvrazer inspect data/20261224.sda             # summarize an instrument export
-dvrazer inspect data/20261224.sda --json      # machine-readable summary
+dvrazer inspect data/20261224.sda             # summarize an export + recommended workflow
+dvrazer inspect data/20261224.sda --snippet   # emit a runnable native starter script
+dvrazer inspect data/20261224.sda --json      # machine-readable summary + recommendations
 dvrazer info                                  # version, python, docs and examples paths
 ```
 
