@@ -210,11 +210,12 @@ def test_info_text_is_aligned_and_mentions_paths():
     result = _run_cli("info")
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    keys = [line.split()[0] for line in lines]
+    keys = [line.split()[0] for line in lines[:4]]
     assert keys == ["version", "python", "docs", "examples"]
     assert str(REPO_ROOT / "docs") in result.stdout
     assert str(REPO_ROOT / "examples") in result.stdout
     assert sys.executable in result.stdout
+    assert "Agent workflow:" in result.stdout
 
 
 def test_info_json():
