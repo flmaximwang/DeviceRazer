@@ -386,9 +386,16 @@ def test_examples_lists_sorted_scripts_with_titles():
     paths = [entry["path"] for entry in payload]
     assert paths == sorted(paths)
     assert all(path.endswith(".py") for path in paths)
-    assert "plotting" not in " ".join(paths)
+    for recipe in (
+        "plotting/average_and_std_band.py",
+        "plotting/diff_spectrum_with_peaks.py",
+        "plotting/multi_series_styles.py",
+        "plotting/native_plot_with_overlays.py",
+    ):
+        assert recipe in paths
     assert "chemstation_hplc/example.py" in paths
     assert all(entry["title"] for entry in payload)
+    assert all(isinstance(entry.get("tags"), list) for entry in payload)
 
 
 def test_examples_directory_prefix_filter():

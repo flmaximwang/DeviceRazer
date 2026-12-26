@@ -349,9 +349,68 @@ def _cmd_docs(args: argparse.Namespace) -> int:
 # ``dvrazer examples``
 # ---------------------------------------------------------------------------
 
+_EXPLICIT_TAGS_RE = re.compile(r"^\s*Tags\s*:\s*(.+)$", re.IGNORECASE)
 
-def _example_entries(examples_dir: pathlib.Path) -> list[dict[str, str]]:
-    entries: list[dict[str, str]] = []
+_HEURISTIC_SOURCE_TAGS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("plot", re.compile(r"\.plot\s*\(|\.plot_at\s*\(")),
+    ("average", re.compile(r"\baverage(?:_similar_signals)?\s*\(")),
+    ("std-band", re.compile(r"\bvalue_std\b", re.IGNORECASE)),
+    ("peak", re.compile(r"\bplot_peak_at\b|\bget_peak_between\b|\bpeaks?\b", re.IGNORECASE)),
+    ("cv", re.compile(r"(?:^|/|\b)cv(?:/|\b)|\bcyclic voltammetry\b", re.IGNORECASE)),
+    ("eis", re.compile(r"(?:^|/|\b)eis(?:/|\b)|\bimpedance\b", re.IGNORECASE)),
+    ("plate", re.compile(r"\bplate\b|microplate", re.IGNORECASE)),
+    ("kinetics", re.compile(r"\bkinetics?\b", re.IGNORECASE)),
+    ("spectrum", re.compile(r"\bspectr(?:um|al|a)\b", re.IGNORECASE)),
+    ("sda", re.compile(r"\.sda\b|\bsda\b", re.IGNORECASE)),
+    ("csv", re.compile(r"\bto_csv\b|\bfrom_csv\b|2csv|\.csv\b", re.IGNORECASE)),
+    ("hplc", re.compile(r"\bhplc\b", re.IGNORECASE)),
+    ("chromatography", re.compile(r"\bchromatograph", re.IGNORECASE)),
+)
+_SEC_PATH_RE = re.compile(r"(?:^|/|_|\b)sec(?:\.py|/|_|\b)", re.IGNORECASE)
+_SEC_TEXT_RE = re.compile(r"\bSEC\b")
+
+
+def _extract_docstring_tags(text: str) -> list[str]:
+    """Parse explicit ``Tags: a, b, c`` lines from a Python module docstring."""
+    try:
+        docstring = ast.get_docstring(ast.parse(text))
+    except (SyntaxError, ValueError):
+        docstring = None
+    if not docstring:
+        return []
+    tags: list[str] = []
+    seen: set[str] = set()
+    for line in docstring.splitlines():
+        match = _EXPLICIT_TAGS_RE.match(line)
+        if not match:
+            continue
+        for raw in match.group(1).split(","):
+            tag = raw.strip().lower()
+            if tag and tag not in seen:
+                seen.add(tag)
+                tags.append(tag)
+    return tags
+
+
+def _example_tags(rel_path: str, text: str) -> list[str]:
+    """Extract explicit docstring tags or derive stdlib capability heuristics."""
+    explicit = _extract_docstring_tags(text)
+    if explicit:
+        return explicit
+
+    combined = f"{rel_path}\n{text}"
+    tags: list[str] = []
+    for tag, pattern in _HEURISTIC_SOURCE_TAGS:
+        target = text if tag in ("plot", "average", "std-band", "peak") else combined
+        if pattern.search(target):
+            tags.append(tag)
+    if _SEC_PATH_RE.search(rel_path) or _SEC_TEXT_RE.search(text):
+        tags.append("sec")
+    return sorted(set(tags))
+
+
+def _example_entries(examples_dir: pathlib.Path) -> list[dict[str, object]]:
+    entries: list[dict[str, object]] = []
     for path in sorted(examples_dir.rglob("*.py")):
         if not path.is_file():
             continue
@@ -360,9 +419,104 @@ def _example_entries(examples_dir: pathlib.Path) -> list[dict[str, str]]:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             text = ""
-        entries.append({"path": rel, "title": _python_title(text)})
-    entries.sort(key=lambda item: item["path"])
+        entries.append(
+            {
+                "path": rel,
+                "instrument": rel.split("/", 1)[0],
+                "title": _python_title(text),
+                "tags": _example_tags(rel, text),
+            }
+        )
+    entries.sort(key=lambda item: str(item["path"]))
     return entries
+
+
+def _normalize_name(value: str) -> str:
+    return value.strip().lower().replace("-", "_")
+
+
+def _filter_example_entries(
+    examples_dir: pathlib.Path,
+    entries: list[dict[str, object]],
+    *,
+    instrument: str | None = None,
+    tags: list[str] | None = None,
+    search: str | None = None,
+) -> list[dict[str, object]]:
+    filtered = list(entries)
+
+    if instrument is not None:
+        wanted = _normalize_name(instrument)
+        filtered = [
+            entry
+            for entry in filtered
+            if _normalize_name(str(entry["instrument"])) == wanted
+            or _normalize_name(str(entry["instrument"])).startswith(wanted)
+        ]
+
+    if tags:
+        wanted_tags = [
+            token.strip().lower()
+            for raw in tags
+            for token in raw.split(",")
+            if token.strip()
+        ]
+        if wanted_tags:
+            filtered = [
+                entry
+                for entry in filtered
+                if all(
+                    wanted in {str(tag).lower() for tag in entry.get("tags", ())}
+                    for wanted in wanted_tags
+                )
+            ]
+
+    if search is not None:
+        needle = search.lower()
+        matched: list[dict[str, object]] = []
+        for entry in filtered:
+            haystack = " ".join(
+                [
+                    str(entry["path"]),
+                    str(entry["title"]),
+                    " ".join(str(tag) for tag in entry.get("tags", ())),
+                ]
+            ).lower()
+            if needle in haystack:
+                matched.append(entry)
+                continue
+            try:
+                source = (examples_dir / str(entry["path"])).read_text(
+                    encoding="utf-8", errors="replace"
+                )
+            except OSError:
+                source = ""
+            if needle in source.lower():
+                matched.append(entry)
+        filtered = matched
+
+    return filtered
+
+
+def _format_example_entry(entry: dict[str, object]) -> str:
+    title = str(entry["title"] or "(untitled)")
+    tags = entry.get("tags") or []
+    if tags:
+        tag_list = ", ".join(str(tag) for tag in tags)
+        return f"{entry['path']}  [{tag_list}]  {title}"
+    return f"{entry['path']}  {title}"
+
+
+def _print_example_list(
+    entries: list[dict[str, object]], *, as_json: bool, filtered: bool
+) -> None:
+    if as_json:
+        _print_json(entries)
+    elif entries:
+        for entry in entries:
+            print(_format_example_entry(entry))
+    elif filtered:
+        print("no examples match the given filters")
 
 
 def _resolve_example(
@@ -374,13 +528,15 @@ def _resolve_example(
     """
     entries = _example_entries(examples_dir)
     normalized = target.replace("\\", "/").strip("/")
-    by_path = {entry["path"]: entry for entry in entries}
+    by_path = {str(entry["path"]): entry for entry in entries}
 
     if normalized in by_path:
         return "script", by_path[normalized]
 
     without_suffix = normalized[:-3] if normalized.lower().endswith(".py") else normalized
-    extensionless = {_strip_extension(entry["path"], ".py"): entry for entry in entries}
+    extensionless = {
+        _strip_extension(str(entry["path"]), ".py"): entry for entry in entries
+    }
     if without_suffix in extensionless:
         return "script", extensionless[without_suffix]
 
@@ -389,7 +545,7 @@ def _resolve_example(
     subtree = [
         entry
         for entry in entries
-        if entry["path"].lower().startswith(lowered_dir + "/")
+        if str(entry["path"]).lower().startswith(lowered_dir + "/")
     ]
     if subtree:
         return "directory", subtree
@@ -398,24 +554,24 @@ def _resolve_example(
     matches = [
         entry
         for entry in entries
-        if pathlib.PurePosixPath(entry["path"]).stem == normalized
+        if pathlib.PurePosixPath(str(entry["path"])).stem == normalized
     ]
     if not matches:
         matches = [
             entry
             for entry in entries
-            if pathlib.PurePosixPath(entry["path"]).stem.lower() == lowered_dir
+            if pathlib.PurePosixPath(str(entry["path"])).stem.lower() == lowered_dir
         ]
     if len(matches) == 1:
         return "script", matches[0]
     if len(matches) > 1:
-        candidates = [entry["path"] for entry in matches]
+        candidates = [str(entry["path"]) for entry in matches]
         raise _CliError(
             f"example target {target!r} is ambiguous; matching scripts: "
             + ", ".join(candidates)
         )
 
-    candidates = [entry["path"] for entry in entries]
+    candidates = [str(entry["path"]) for entry in entries]
     raise _CliError(
         f"no example matches {target!r}; available examples: " + ", ".join(candidates)
     )
@@ -423,12 +579,12 @@ def _resolve_example(
 
 def _copy_example(
     examples_dir: pathlib.Path,
-    entry: dict[str, str],
+    entry: dict[str, object],
     copy_to: pathlib.Path,
     force: bool,
 ) -> list[pathlib.Path]:
     """Copy one example script (and its sibling ``data/``) into ``copy_to``."""
-    source = examples_dir / entry["path"]
+    source = examples_dir / str(entry["path"])
     destination_dir = copy_to
     destination_dir.mkdir(parents=True, exist_ok=True)
 
@@ -464,26 +620,45 @@ def _copy_example(
 def _cmd_examples(args: argparse.Namespace) -> int:
     examples_dir = _find_bundle_dir("examples")
 
+    if args.print_script and args.copy_to is not None:
+        raise _CliError("--print and --copy-to cannot be used together")
+
+    has_filters = any(
+        (args.search is not None, args.instrument is not None, bool(args.tag))
+    )
+
     if args.target is None:
+        if args.print_script:
+            raise _CliError("--print requires an example script target")
         entries = _example_entries(examples_dir)
-        if args.json:
-            _print_json(entries)
-        else:
-            for entry in entries:
-                title = entry["title"] or "(untitled)"
-                print(f"{entry['path']}  {title}")
+        if has_filters:
+            entries = _filter_example_entries(
+                examples_dir,
+                entries,
+                instrument=args.instrument,
+                tags=args.tag,
+                search=args.search,
+            )
+        _print_example_list(entries, as_json=args.json, filtered=has_filters)
         return 0
 
     kind, resolved = _resolve_example(examples_dir, args.target)
     if kind == "directory":
+        if args.print_script:
+            raise _CliError(
+                f"--print requires a single script target, not directory {args.target!r}"
+            )
         entries = resolved
         assert isinstance(entries, list)
-        if args.json:
-            _print_json(entries)
-        else:
-            for entry in entries:
-                title = entry["title"] or "(untitled)"
-                print(f"{entry['path']}  {title}")
+        if has_filters:
+            entries = _filter_example_entries(
+                examples_dir,
+                entries,
+                instrument=args.instrument,
+                tags=args.tag,
+                search=args.search,
+            )
+        _print_example_list(entries, as_json=args.json, filtered=has_filters)
         return 0
 
     entry = resolved
@@ -499,10 +674,17 @@ def _cmd_examples(args: argparse.Namespace) -> int:
                 print(str(path))
         return 0
 
-    content = (examples_dir / entry["path"]).read_text(encoding="utf-8", errors="replace")
+    content = (examples_dir / str(entry["path"])).read_text(
+        encoding="utf-8", errors="replace"
+    )
     if args.json:
         _print_json(
-            {"path": entry["path"], "title": entry["title"], "content": content}
+            {
+                "path": entry["path"],
+                "title": entry["title"],
+                "tags": entry["tags"],
+                "content": content,
+            }
         )
     else:
         sys.stdout.write(content)
@@ -1034,10 +1216,32 @@ def _build_parser() -> argparse.ArgumentParser:
     docs_parser.set_defaults(handler=_cmd_docs)
 
     examples_parser = subparsers.add_parser(
-        "examples", help="list, print, or copy runnable examples"
+        "examples", help="list, search, print, or copy runnable examples"
     )
     examples_parser.add_argument(
         "target", nargs="?", help="directory prefix or script to select"
+    )
+    examples_parser.add_argument(
+        "--search",
+        metavar="KEYWORD",
+        help="case-insensitive substring search across path, title, tags, and source",
+    )
+    examples_parser.add_argument(
+        "--instrument",
+        metavar="NAME",
+        help="filter examples by top-level instrument or category directory",
+    )
+    examples_parser.add_argument(
+        "--tag",
+        action="append",
+        metavar="TAG",
+        help="filter examples by capability tag (repeatable or comma-separated)",
+    )
+    examples_parser.add_argument(
+        "--print",
+        dest="print_script",
+        action="store_true",
+        help="print the selected example script to stdout",
     )
     examples_parser.add_argument(
         "--copy-to", metavar="DIR", help="copy the selected script into DIR"
