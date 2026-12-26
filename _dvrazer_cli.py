@@ -203,6 +203,18 @@ def _collect_info() -> dict[str, str]:
     }
 
 
+_AGENT_WORKFLOW_TEXT = (
+    "Agent workflow:\n"
+    "  1. dvrazer inspect <file>               "
+    "identify format, recommended docs/examples, and starter native-plotting snippet (--snippet)\n"
+    "  2. dvrazer examples --search <keyword>  "
+    "find reusable instrument & plotting recipes (--tag std-band, etc.)\n"
+    "  3. dvrazer docs plotting.md             "
+    "native plotting modes, Value_std bands, and (fig, axes) overlay conventions\n"
+    '  4. Run scripts with "$(dvrazer path python)"'
+)
+
+
 def _cmd_info(args: argparse.Namespace) -> int:
     info = _collect_info()
     if args.json:
@@ -211,6 +223,8 @@ def _cmd_info(args: argparse.Namespace) -> int:
         width = max(len(key) for key in info)
         for key, value in info.items():
             print(f"{key.ljust(width)}  {value}")
+        print()
+        print(_AGENT_WORKFLOW_TEXT)
     return 0
 
 
@@ -858,7 +872,8 @@ def _inspect_softmax_txt(path: pathlib.Path) -> dict[str, object]:
     for plate in project.plates:
         meta = plate.metadata or {}
         plate_name = meta.get("plate_name") or getattr(plate, "name", None)
-        shape = getattr(plate.data, "shape", None)
+        plate_data = getattr(plate, "data", None)
+        shape = getattr(plate_data, "shape", None)
         signal_count = len(getattr(plate, "signal_names", []) or [])
         if shape is not None:
             shape_or_signals: object = list(shape)
@@ -1037,6 +1052,442 @@ def _inspect_file(path: pathlib.Path, fmt: str) -> dict[str, object]:
     return inspectors[0](path)
 
 
+_NATIVE_PLOTTING_GUIDANCE = (
+    "Prefer DVRazer's native plot()/plot_at()/average() for consistent figure "
+    "styling, and add overlays/insets on the returned (fig, axes) instead of "
+    "redrawing curves with ax.plot()."
+)
+
+
+def _peak_window(
+    low: object, high: object, default: tuple[float, float] = (400, 420)
+) -> tuple[float, float]:
+    """Choose a sensible inner window for an example ``plot_peak_at`` call."""
+    if (
+        isinstance(low, (int, float))
+        and isinstance(high, (int, float))
+        and not isinstance(low, bool)
+        and not isinstance(high, bool)
+        and high > low
+    ):
+        span = high - low
+        start = round(low + span * 0.25, 1)
+        end = round(low + span * 0.75, 1)
+        if end > start:
+            return (
+                int(start) if float(start).is_integer() else start,
+                int(end) if float(end).is_integer() else end,
+            )
+    return default
+
+
+def _recommended_routes(summary: dict[str, object]) -> tuple[list[str], list[str]]:
+    """Map an inspect summary to recommended ``(docs, examples)`` paths."""
+    fmt = str(summary.get("format") or "")
+
+    if fmt == "softmax_sda":
+        return (
+            ["instruments/softmax-pro.md", "plotting.md"],
+            [
+                "softmax_pro/cuvette/sda_overview.py",
+                "plotting/average_and_std_band.py",
+            ],
+        )
+
+    if fmt == "softmax_txt":
+        plates = summary.get("plates") or []
+        first_plate = plates[0] if isinstance(plates, list) and plates else {}
+        method = (
+            str(first_plate.get("method") or "").strip().lower()
+            if isinstance(first_plate, dict)
+            else ""
+        )
+        if method == "spectrum":
+            examples = [
+                "softmax_pro/plate-spectrum/example.py",
+                "plotting/average_and_std_band.py",
+            ]
+        elif method == "kinetic":
+            examples = ["softmax_pro/plate-kinetics/example.py"]
+        else:
+            examples = ["softmax_pro/plate-spectrum/example.py"]
+        return (
+            ["instruments/softmax-pro.md", "plates.md", "plotting.md"],
+            examples,
+        )
+
+    if fmt == "chi650f":
+        return (
+            ["instruments/chi650f.md", "plotting.md"],
+            ["chi650f/example.py"],
+        )
+
+    if fmt == "nanodrop":
+        return (
+            ["instruments/nanodrop2000.md", "plotting.md"],
+            [
+                "nanodrop2000/UV-Vis/example.py",
+                "nanodrop2000/protein-a280/example.py",
+                "plotting/average_and_std_band.py",
+            ],
+        )
+
+    if fmt == "unicorn7":
+        return (
+            ["instruments/unicorn.md", "plotting.md"],
+            [
+                "unicorn7/read_txt/example.py",
+                "unicorn7/sec/sec.py",
+            ],
+        )
+
+    if fmt == "cary":
+        return (
+            ["instruments/cary-winuv.md", "plotting.md"],
+            [
+                "plotting/average_and_std_band.py",
+                "plotting/diff_spectrum_with_peaks.py",
+            ],
+        )
+
+    if fmt == "multiscan_fc":
+        return (
+            ["instruments/multiscan-fc.md", "plates.md"],
+            ["multiscan_fc/example.py"],
+        )
+
+    return (["plotting.md"], ["plotting/average_and_std_band.py"])
+
+
+def _build_inspect_snippet(summary: dict[str, object]) -> str:
+    """Generate a tailored, runnable starter Python snippet for ``summary``."""
+    fmt = str(summary.get("format") or "")
+    path_str = str(summary.get("path") or "")
+
+    if fmt == "softmax_sda":
+        cuvettes = summary.get("cuvette_sets") or []
+        first = cuvettes[0] if isinstance(cuvettes, list) and cuvettes else {}
+        set_name = first.get("name") if isinstance(first, dict) else None
+        samples = first.get("samples") if isinstance(first, dict) else None
+        first_sample = (
+            next(iter(samples), None) if isinstance(samples, dict) and samples else None
+        )
+        lo, hi = _peak_window(
+            first.get("wavelength_min") if isinstance(first, dict) else None,
+            first.get("wavelength_max") if isinstance(first, dict) else None,
+        )
+        lines = [
+            "from dvrazer.instruments import SoftMaxPro_Project",
+            "",
+            f'project = SoftMaxPro_Project.from_file({path_str!r}, section="Raw-Ref", mode="OD")',
+            (
+                f"cuvette_set = project[{set_name!r}]"
+                if set_name
+                else "cuvette_set = project.cuvette_sets[0]"
+            ),
+        ]
+        if first_sample:
+            lines.append(
+                "# Optional: isolate a template sample or average replicates (adds Value_std band):"
+            )
+            lines.append(f"# cuvette_set = cuvette_set.sample({first_sample!r})")
+        else:
+            lines.append(
+                "# Optional: average replicate cuvettes (adds Value_std band):"
+            )
+        lines.extend(
+            [
+                "# mean_signal = cuvette_set.signals[0].average(cuvette_set.signals)",
+                "cuvette_set.set_default_annotations()",
+                "fig, axes = cuvette_set.plot(mode=0)",
+                "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                f"# cuvette_set[cuvette_set.signal_names[0]].plot_peak_at(axes, {lo}, {hi})",
+                'fig.savefig("softmax_sda_overview.png", dpi=150, bbox_inches="tight")',
+            ]
+        )
+        return "\n".join(lines) + "\n"
+
+    if fmt == "softmax_txt":
+        plates = summary.get("plates") or []
+        first = plates[0] if isinstance(plates, list) and plates else {}
+        plate_name = first.get("name") if isinstance(first, dict) else None
+        method = (
+            str(first.get("method") or "").strip().lower()
+            if isinstance(first, dict)
+            else ""
+        )
+        groups = summary.get("groups") or []
+        first_group = (
+            groups[0].get("name")
+            if isinstance(groups, list) and groups and isinstance(groups[0], dict)
+            else None
+        )
+        select_plate = (
+            f"plate = project[{plate_name!r}]"
+            if plate_name
+            else "plate = project.plates[0]"
+        )
+        if method == "spectrum":
+            return (
+                "\n".join(
+                    [
+                        "from dvrazer.instruments import SoftMaxPro_Project",
+                        "",
+                        f"project = SoftMaxPro_Project.read_txt({path_str!r})",
+                        select_plate,
+                        "# Optional: average replicate wells (adds Value_std band):",
+                        '# plate = plate.average_similar_signals(lambda name: name.split("_")[0])',
+                        "plate.set_default_annotations()",
+                        "fig, axes = plate.plot(mode=0)",
+                        "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                        "# plate[plate.signal_names[0]].plot_peak_at(axes, 400, 420)",
+                        'fig.savefig("softmax_spectrum.png", dpi=150, bbox_inches="tight")',
+                    ]
+                )
+                + "\n"
+            )
+        if method == "kinetic":
+            return (
+                "\n".join(
+                    [
+                        "from dvrazer.instruments import SoftMaxPro_Project",
+                        "",
+                        f"project = SoftMaxPro_Project.read_txt({path_str!r})",
+                        select_plate,
+                        'if "Temperature" in plate.signal_names:',
+                        '    plate.remove_signal("Temperature")',
+                        "# Optional: average replicate kinetic curves (adds Value_std band):",
+                        '# plate = plate.average_similar_signals(lambda name: name.split("_")[0])',
+                        "plate.set_default_annotations()",
+                        "fig, axes = plate.plot(mode=0)",
+                        "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                        "# plate[plate.signal_names[0]].plot_at(axes)",
+                        'fig.savefig("softmax_kinetic.png", dpi=150, bbox_inches="tight")',
+                    ]
+                )
+                + "\n"
+            )
+        lines = [
+            "from dvrazer.instruments import SoftMaxPro_Project",
+            "",
+            f"project = SoftMaxPro_Project.read_txt({path_str!r})",
+            select_plate,
+            "print(plate.data)",
+        ]
+        if first_group:
+            lines.append(f"group = project.group({first_group!r})")
+            lines.append("print(group.data.head())")
+        lines.extend(
+            [
+                "# Use plate.calibration_and_measurement(...) for standard curves and add",
+                "# overlays/annotations on the returned (fig, axes) instead of redrawing with ax.plot().",
+            ]
+        )
+        return "\n".join(lines) + "\n"
+
+    if fmt == "chi650f":
+        technique = str(summary.get("technique") or "").strip().upper()
+        if technique == "EIS":
+            return (
+                "\n".join(
+                    [
+                        "from dvrazer.instruments import CHI650FEIS",
+                        "",
+                        f'eis = CHI650FEIS.from_files([{path_str!r}], name="CHI650F EIS")',
+                        "print(eis.summary())",
+                        "fig, axes = eis.plot_nyquist()",
+                        "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                        'axes.set_title("CHI650F Nyquist")',
+                        'fig.savefig("chi650f_eis.png", dpi=150, bbox_inches="tight")',
+                    ]
+                )
+                + "\n"
+            )
+        return (
+            "\n".join(
+                [
+                    "from dvrazer.instruments import CHI650FCV",
+                    "",
+                    f'cv = CHI650FCV.from_files([{path_str!r}], name="CHI650F CV")',
+                    "print(cv.summary())",
+                    'cv.set_active_segments("all")',
+                    "fig, axes = cv.plot(mode=0)",
+                    "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                    "# cv[cv.signal_names[0]].plot_at(axes)",
+                    'fig.savefig("chi650f_cv.png", dpi=150, bbox_inches="tight")',
+                ]
+            )
+            + "\n"
+        )
+
+    if fmt == "nanodrop":
+        samples = summary.get("samples") or []
+        first_sample = samples[0] if isinstance(samples, list) and samples else None
+        wl_range = summary.get("wavelength_range_nm") or []
+        wl_low = wl_range[0] if isinstance(wl_range, list) and len(wl_range) >= 1 else None
+        wl_high = wl_range[1] if isinstance(wl_range, list) and len(wl_range) >= 2 else None
+        nd_mode = (
+            "Protein A280"
+            if isinstance(wl_high, (int, float))
+            and not isinstance(wl_high, bool)
+            and wl_high <= 400
+            else "UV-Vis"
+        )
+        default_window = (260, 290) if nd_mode == "Protein A280" else (400, 420)
+        lo, hi = _peak_window(wl_low, wl_high, default=default_window)
+        peak_target = (
+            f"workbook[{first_sample!r}]"
+            if first_sample
+            else "workbook[workbook.signal_names[0]]"
+        )
+        return (
+            "\n".join(
+                [
+                    "from dvrazer.instruments import Nanodrop2000Workbook",
+                    "",
+                    f"workbook = Nanodrop2000Workbook.from_tsv({path_str!r})",
+                    "# Optional: average replicate scans (adds Value_std band):",
+                    "# workbook = workbook.average_similar_signals()",
+                    f"workbook.set_default_annotations(mode={nd_mode!r})",
+                    "fig, axes = workbook.plot(mode=0)",
+                    "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                    f"# {peak_target}.plot_peak_at(axes, {lo}, {hi})",
+                    'fig.savefig("nanodrop_spectra.png", dpi=150, bbox_inches="tight")',
+                ]
+            )
+            + "\n"
+        )
+
+    if fmt == "unicorn7":
+        chromatograms = summary.get("chromatograms") or []
+        first_chrom = (
+            chromatograms[0] if isinstance(chromatograms, list) and chromatograms else {}
+        )
+        signals = (
+            first_chrom.get("signals") if isinstance(first_chrom, dict) else None
+        ) or []
+        first_signal = signals[0] if isinstance(signals, list) and signals else None
+        peak_target = (
+            f"chrom[{first_signal!r}]"
+            if first_signal
+            else "chrom[chrom.signal_names[0]]"
+        )
+        return (
+            "\n".join(
+                [
+                    "from dvrazer.instruments import Unicorn7Chrom",
+                    "",
+                    f"chromatograms = Unicorn7Chrom.from_txt({path_str!r})",
+                    "chrom = chromatograms[0]",
+                    "chrom.set_default_annotations()",
+                    "fig, axes = chrom.plot(mode=1)",
+                    "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                    f"# {peak_target}.plot_peak_at(axes[0], 0, 20)",
+                    'fig.savefig("unicorn7_chromatogram.png", dpi=150, bbox_inches="tight")',
+                ]
+            )
+            + "\n"
+        )
+
+    if fmt == "cary":
+        spectra = summary.get("spectra") or []
+        first_spec = spectra[0] if isinstance(spectra, list) and spectra else None
+        wl_range = summary.get("wavelength_range_nm") or []
+        wl_low = wl_range[0] if isinstance(wl_range, list) and len(wl_range) >= 1 else None
+        wl_high = wl_range[1] if isinstance(wl_range, list) and len(wl_range) >= 2 else None
+        lo, hi = _peak_window(wl_low, wl_high, default=(520, 580))
+        peak_target = (
+            f"collection[{first_spec!r}]"
+            if first_spec
+            else "collection[collection.signal_names[0]]"
+        )
+        return (
+            "\n".join(
+                [
+                    "from dvrazer.instruments import CaryAbsSpecCollection",
+                    "",
+                    f"collection = CaryAbsSpecCollection.from_csv({path_str!r})",
+                    "# Optional: average replicate spectra (adds Value_std band):",
+                    '# collection = collection.average_similar_signals(lambda name: name.split("_")[0])',
+                    "collection.set_default_annotations()",
+                    "fig, axes = collection.plot(mode=0)",
+                    "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                    f"# {peak_target}.plot_peak_at(axes, {lo}, {hi})",
+                    'fig.savefig("cary_spectra.png", dpi=150, bbox_inches="tight")',
+                ]
+            )
+            + "\n"
+        )
+
+    if fmt == "multiscan_fc":
+        return (
+            "\n".join(
+                [
+                    "from dvrazer.instruments import MultiWellPlateFC",
+                    "",
+                    f"plate = MultiWellPlateFC.from_exported_file({path_str!r})",
+                    "print(plate.data)",
+                    "# Use plate.calibration_and_measurement(...) for standard curves and add",
+                    "# overlays/annotations on the returned (fig, axes) instead of redrawing with ax.plot():",
+                    "# fig, axes, result, table = plate.calibration_and_measurement(",
+                    "#     calibration_values=[0, 0.25, 0.5, 1.0],",
+                    '#     calibration_markers=[("A", 1), ("A", 2), ("A", 3), ("A", 4)],',
+                    '#     measurement_markers=[("B", 1), ("B", 2)],',
+                    '#     xlabel="Concentration",',
+                    '#     ylabel="Absorbance",',
+                    "# )",
+                ]
+            )
+            + "\n"
+        )
+
+    return (
+        "\n".join(
+            [
+                f"# Inspect path: {path_str}",
+                "# Prefer DVRazer's native plot()/plot_at()/average() and customize (fig, axes) directly.",
+            ]
+        )
+        + "\n"
+    )
+
+
+def _build_recommendations(summary: dict[str, object]) -> dict[str, object]:
+    """Build the ``recommended`` routing payload for an inspect summary."""
+    docs, examples = _recommended_routes(summary)
+    primary_example = examples[0]
+    return {
+        "docs": docs,
+        "examples": examples,
+        "copy_command": f"dvrazer examples {primary_example} --copy-to ./work",
+        "snippet": _build_inspect_snippet(summary),
+        "guidance": _NATIVE_PLOTTING_GUIDANCE,
+    }
+
+
+def _render_recommendations_text(
+    summary: dict[str, object], recommended: dict[str, object]
+) -> list[str]:
+    import shlex
+
+    docs = recommended.get("docs") or []
+    examples = recommended.get("examples") or []
+    copy_command = str(recommended.get("copy_command") or "")
+    guidance = str(recommended.get("guidance") or _NATIVE_PLOTTING_GUIDANCE)
+    path_str = str(summary.get("path") or "")
+    snippet_cmd = f"dvrazer inspect {shlex.quote(path_str)} --snippet"
+    doc_cmds = ", ".join(f"dvrazer docs {topic}" for topic in docs)
+    return [
+        "",
+        "Recommended next steps:",
+        f"  docs:     {doc_cmds}",
+        f"  examples: {', '.join(str(item) for item in examples)}",
+        f"  copy:     {copy_command}",
+        f"  snippet:  {snippet_cmd}",
+        f"  guidance: {guidance}",
+    ]
+
+
 def _render_inspect_text(summary: dict[str, object]) -> str:
     """Render an inspect summary as aligned human-readable lines."""
     lines: list[str] = []
@@ -1086,9 +1537,7 @@ def _render_inspect_text(summary: dict[str, object]) -> str:
                 + f"  assignments={group['assignment_count']}"
             )
         lines.append(f"notes: {summary.get('notes_count', 0)}")
-        return "\n".join(lines) + "\n"
-
-    if fmt == "softmax_txt":
+    elif fmt == "softmax_txt":
         plates = summary.get("plates") or []
         lines.append(f"plates ({len(plates)}):")
         for plate in plates:
@@ -1108,9 +1557,7 @@ def _render_inspect_text(summary: dict[str, object]) -> str:
                 f"  {group['name']}  rows={group['rows']}"
                 + f"  columns={', '.join(map(str, group['columns']))}"
             )
-        return "\n".join(lines) + "\n"
-
-    if fmt == "chi650f":
+    elif fmt == "chi650f":
         lines.append(f"technique: {summary.get('technique')}")
         if summary.get("instrument_model") is not None:
             lines.append(f"instrument: {summary.get('instrument_model')}")
@@ -1121,9 +1568,7 @@ def _render_inspect_text(summary: dict[str, object]) -> str:
             lines.append(f"segments: {summary.get('segments')}")
         if "freq_range_hz" in summary:
             lines.append(f"frequency range (Hz): {_visible_text(summary.get('freq_range_hz'))}")
-        return "\n".join(lines) + "\n"
-
-    if fmt in ("nanodrop", "cary"):
+    elif fmt in ("nanodrop", "cary"):
         if fmt == "nanodrop":
             lines.append(f"samples: {summary.get('sample_count')}")
             lines.append(f"sample names: {_visible_text(summary.get('samples'))}")
@@ -1133,9 +1578,7 @@ def _render_inspect_text(summary: dict[str, object]) -> str:
         lines.append(
             f"wavelength range (nm): {_visible_text(summary.get('wavelength_range_nm'))}"
         )
-        return "\n".join(lines) + "\n"
-
-    if fmt == "unicorn7":
+    elif fmt == "unicorn7":
         chromatograms = summary.get("chromatograms") or []
         lines.append(f"chromatograms: {len(chromatograms)}")
         for chromatogram in chromatograms:
@@ -1143,16 +1586,18 @@ def _render_inspect_text(summary: dict[str, object]) -> str:
                 f"  {chromatogram['name']}  signals: "
                 + ", ".join(map(str, chromatogram["signals"]))
             )
-        return "\n".join(lines) + "\n"
-
-    if fmt == "multiscan_fc":
+    elif fmt == "multiscan_fc":
         lines.append(f"shape: {_visible_text(summary.get('shape'))}")
         lines.append(f"wells: {summary.get('well_count')}")
-        return "\n".join(lines) + "\n"
+    else:
+        for key, value in summary.items():
+            if key not in ("format", "path", "recommended"):
+                key_value(str(key), value)
 
-    for key, value in summary.items():
-        if key not in ("format", "path"):
-            key_value(str(key), value)
+    recommended = summary.get("recommended")
+    if not isinstance(recommended, dict):
+        recommended = _build_recommendations(summary)
+    lines.extend(_render_recommendations_text(summary, recommended))
     return "\n".join(lines) + "\n"
 
 
@@ -1170,6 +1615,12 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     except Exception as error:  # parser errors become a clear exit-1 message
         raise _CliError(f"failed to inspect {args.file}: {error}") from error
 
+    recommended = _build_recommendations(summary)
+    if args.snippet:
+        sys.stdout.write(str(recommended["snippet"]))
+        return 0
+
+    summary["recommended"] = recommended
     if args.json:
         _print_json(summary)
     else:
@@ -1186,6 +1637,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dvrazer",
         description="Agent-oriented command line interface for dvrazer.",
+        epilog=_AGENT_WORKFLOW_TEXT,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--version",
@@ -1261,6 +1714,11 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=_FORMATS,
         default="auto",
         help="file format (default: auto-detect)",
+    )
+    inspect_parser.add_argument(
+        "--snippet",
+        action="store_true",
+        help="print only a ready-to-run starter Python snippet for the file",
     )
     inspect_parser.add_argument("--json", action="store_true", help="emit JSON")
     inspect_parser.set_defaults(handler=_cmd_inspect)
