@@ -604,3 +604,52 @@ def test_inspect_unrecognized_file_exits_1(tmp_path: Path):
     result = _run_cli("inspect", str(junk))
     assert result.returncode == 1
     assert "could not recognize" in result.stderr
+
+
+def test_inspect_synthetic_chirascan_dsx(tmp_path: Path):
+    from tests.test_chirascan_dsx import _build_dsx
+
+    dsx_file = tmp_path / "helix.dsx"
+    dsx_file.write_bytes(_build_dsx())
+
+    text = _run_cli("inspect", str(dsx_file))
+    assert text.returncode == 0, text.stderr
+    assert "format: chirascan" in text.stdout
+    assert "CircularDichroism" in text.stdout
+    assert "instruments/chirascan.md" in text.stdout
+
+    snippet = _run_cli("inspect", str(dsx_file), "--snippet")
+    assert snippet.returncode == 0, snippet.stderr
+    assert "ChirascanScan.from_dsx" in snippet.stdout
+
+    payload = _run_cli_json("inspect", str(dsx_file))
+    assert payload["format"] == "chirascan"
+    assert payload["instrument"] == "0602"
+    assert payload["detector"] == "LAAPD"
+    assert payload["channels"] == [
+        "CircularDichroism",
+        "HV",
+        "Absorbance",
+        "SE",
+        "Temperature",
+    ]
+    assert payload["wavelength_range_nm"] == [200.0, 260.0]
+    assert payload["pathlength_mm"] == 1.0
+    assert payload["has_se"] is True
+    assert payload["recommended"]["docs"] == ["instruments/chirascan.md", "plotting.md"]
+
+
+REAL_DSX = Path("/Users/maxim/Downloads/8DH2-0Zn00001.dsx")
+
+
+@pytest.mark.skipif(not REAL_DSX.exists(), reason="real .dsx sample not present")
+def test_inspect_real_chirascan_dsx():
+    payload = _run_cli_json("inspect", str(REAL_DSX))
+    assert payload["format"] == "chirascan"
+    assert payload["instrument"] == "0602"
+    assert payload["detector"] == "LAAPD"
+    assert len(payload["channels"]) == 7
+    assert payload["wavelength_range_nm"] == [200.0, 260.0]
+    assert payload["pathlength_mm"] == 10.0
+    assert payload["temperature_c"] == pytest.approx(24.61)
+    assert payload["bandwidth_nm"] == pytest.approx(1.0)

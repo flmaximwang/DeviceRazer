@@ -715,6 +715,7 @@ _FORMATS: tuple[str, ...] = (
     "auto",
     "softmax",
     "chi650f",
+    "chirascan",
     "nanodrop",
     "unicorn7",
     "cary",
@@ -756,6 +757,9 @@ def _detect_format(path: pathlib.Path) -> str:
     if suffix == ".sda":
         return "softmax"
 
+    if suffix == ".dsx":
+        return "chirascan"
+
     if suffix == ".bin":
         return "chi650f"
 
@@ -769,6 +773,8 @@ def _detect_format(path: pathlib.Path) -> str:
         head = handle.read(64)
     if head.startswith(b"\x0bBinary File"):
         return "softmax"
+    if head.startswith(b"ProBinaryX\n"):
+        return "chirascan"
 
     utf16 = _decode_utf16_lines(path)
     if utf16 is not None:
@@ -1008,6 +1014,65 @@ def _inspect_cary(path: pathlib.Path) -> dict[str, object]:
     }
 
 
+def _inspect_chirascan(path: pathlib.Path) -> dict[str, object]:
+    """Summary for an Applied Photophysics Chirascan ``.dsx`` binary scan."""
+    from dvrazer.instruments.AppliedPhotophysics.chirascan._dsx import (
+        parse_bandwidth_nm,
+        parse_dsx,
+        parse_pathlength_mm,
+        parse_temperature_c,
+        parse_time_per_point_s,
+    )
+
+    parsed = parse_dsx(path)
+    axes_summary: list[dict[str, object]] = []
+    wavelength_range: list[float] | None = None
+    for axis in parsed.axes:
+        low = float(axis.values.min())
+        high = float(axis.values.max())
+        axes_summary.append(
+            {
+                "name": axis.name,
+                "unit": axis.unit,
+                "points": int(len(axis.values)),
+                "range": [low, high],
+            }
+        )
+        if axis.name.lower() == "wavelength" and wavelength_range is None:
+            wavelength_range = [low, high]
+
+    cd_range: list[float] | None = None
+    hv_max: float | None = None
+    for idx, ch in enumerate(parsed.channels):
+        lower = ch.name.lower()
+        if lower == "circulardichroism" and cd_range is None:
+            cd_range = [
+                round(float(parsed.data[idx].min()), 4),
+                round(float(parsed.data[idx].max()), 4),
+            ]
+        elif lower == "hv" and hv_max is None:
+            hv_max = round(float(parsed.data[idx].max()), 2)
+
+    return {
+        "format": "chirascan",
+        "path": str(path),
+        "timestamp": parsed.creation_timestamp or parsed.file_timestamp,
+        "instrument": parsed.metadata.get("Instrument"),
+        "detector": parsed.metadata.get("DetectorType"),
+        "description": parsed.metadata.get("Description"),
+        "channels": list(parsed.channel_names),
+        "axes": axes_summary,
+        "wavelength_range_nm": wavelength_range,
+        "pathlength_mm": parse_pathlength_mm(parsed.metadata),
+        "temperature_c": parse_temperature_c(parsed.metadata),
+        "time_per_point_s": parse_time_per_point_s(parsed.metadata),
+        "bandwidth_nm": parse_bandwidth_nm(parsed.axes),
+        "has_se": any(ch.name.lower() == "se" for ch in parsed.channels),
+        "cd_range_mdeg": cd_range,
+        "hv_max_v": hv_max,
+    }
+
+
 def _inspect_multiscan(path: pathlib.Path) -> dict[str, object]:
     """Summary for a Multiskan FC ``.txt`` plate export."""
     from dvrazer.instruments.ThermoFisher.multiscan_fc import MultiWellPlateFC
@@ -1025,6 +1090,7 @@ def _inspect_multiscan(path: pathlib.Path) -> dict[str, object]:
 _INSPECTORS = {
     "softmax": (_inspect_softmax_sda, _inspect_softmax_txt),
     "chi650f": (_inspect_chi650f,),
+    "chirascan": (_inspect_chirascan,),
     "nanodrop": (_inspect_nanodrop,),
     "unicorn7": (_inspect_unicorn7,),
     "cary": (_inspect_cary,),
@@ -1120,6 +1186,15 @@ def _recommended_routes(summary: dict[str, object]) -> tuple[list[str], list[str
         return (
             ["instruments/chi650f.md", "plotting.md"],
             ["chi650f/example.py"],
+        )
+
+    if fmt == "chirascan":
+        return (
+            ["instruments/chirascan.md", "plotting.md"],
+            [
+                "chirascan/example.py",
+                "plotting/average_and_std_band.py",
+            ],
         )
 
     if fmt == "nanodrop":
@@ -1315,6 +1390,29 @@ def _build_inspect_snippet(summary: dict[str, object]) -> str:
                     "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
                     "# cv[cv.signal_names[0]].plot_at(axes)",
                     'fig.savefig("chi650f_cv.png", dpi=150, bbox_inches="tight")',
+                ]
+            )
+            + "\n"
+        )
+
+    if fmt == "chirascan":
+        wl_range = summary.get("wavelength_range_nm") or []
+        wl_low = wl_range[0] if isinstance(wl_range, list) and len(wl_range) >= 1 else None
+        wl_high = wl_range[1] if isinstance(wl_range, list) and len(wl_range) >= 2 else None
+        lo, hi = _peak_window(wl_low, wl_high, default=(205, 225))
+        return (
+            "\n".join(
+                [
+                    "from dvrazer.instruments import ChirascanScan",
+                    "",
+                    f"scan = ChirascanScan.from_dsx({path_str!r})",
+                    "# Optional: inspect CD (with SE in value_std) or convert to MRE:",
+                    "# mre = scan.cd.to_mre(concentration_m=1e-5, n_residues=100, pathlength_mm=scan.pathlength_mm or 10.0)",
+                    "# Default mode=2 stacks CircularDichroism (with +/-SE band) and HV vertically:",
+                    "fig, axes = scan.plot()",
+                    "# Add overlays/insets on the returned (fig, axes) instead of redrawing with ax.plot():",
+                    f"# scan.cd.plot_peak_at(axes[0][0], {lo}, {hi})",
+                    'fig.savefig("chirascan_cd.png", dpi=150, bbox_inches="tight")',
                 ]
             )
             + "\n"
@@ -1568,6 +1666,40 @@ def _render_inspect_text(summary: dict[str, object]) -> str:
             lines.append(f"segments: {summary.get('segments')}")
         if "freq_range_hz" in summary:
             lines.append(f"frequency range (Hz): {_visible_text(summary.get('freq_range_hz'))}")
+    elif fmt == "chirascan":
+        if summary.get("instrument") is not None:
+            lines.append(f"instrument: {summary.get('instrument')}")
+        if summary.get("detector") is not None:
+            lines.append(f"detector: {summary.get('detector')}")
+        if summary.get("timestamp") is not None:
+            lines.append(f"timestamp: {summary.get('timestamp')}")
+        if summary.get("description") is not None:
+            lines.append(f"description: {summary.get('description')}")
+        channels = summary.get("channels") or []
+        lines.append(f"channels ({len(channels)}): {', '.join(map(str, channels))}")
+        axes = summary.get("axes") or []
+        for axis in axes:
+            if isinstance(axis, dict):
+                unit = f" {axis['unit']}" if axis.get("unit") else ""
+                rng = axis.get("range") or []
+                rng_txt = (
+                    f"{_human_size(rng[0])}-{_human_size(rng[1])}{unit}"
+                    if len(rng) == 2
+                    else "-"
+                )
+                lines.append(
+                    f"axis {axis.get('name')}: {rng_txt} ({axis.get('points')} points)"
+                )
+        for label, key in (
+            ("pathlength (mm)", "pathlength_mm"),
+            ("temperature (C)", "temperature_c"),
+            ("bandwidth (nm)", "bandwidth_nm"),
+            ("time per point (s)", "time_per_point_s"),
+            ("CD range (mdeg)", "cd_range_mdeg"),
+            ("max HV (V)", "hv_max_v"),
+        ):
+            if summary.get(key) is not None:
+                lines.append(f"{label}: {_visible_text(summary.get(key))}")
     elif fmt in ("nanodrop", "cary"):
         if fmt == "nanodrop":
             lines.append(f"samples: {summary.get('sample_count')}")

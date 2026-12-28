@@ -49,6 +49,8 @@ DVRAZER_NAMES = [
     "ChromLog",
     "AbsorbSpec",
     "AbsorbSpecCollection",
+    "CDSpectrum",
+    "CDSpectrumCollection",
     "Spectrum",
     "MultiWellPlate",
     "MultiWellPlateSeries",
@@ -65,6 +67,10 @@ INSTRUMENT_NAMES = [
     "ChemStFrac",
     "CaryAbsSpec",
     "CaryAbsSpecCollection",
+    # Applied Photophysics
+    "chirascan",
+    "ChirascanScan",
+    "ChirascanScanPlotArgs",
     # CH Instruments
     "chi650f",
     "chi660eCV",
@@ -140,6 +146,10 @@ def test_documented_full_module_paths():
         "dvrazer.instruments.Agilent",
         "dvrazer.instruments.Agilent.chemstation_processor",
         "dvrazer.instruments.Agilent.cary_winuv",
+        "dvrazer.instruments.AppliedPhotophysics",
+        "dvrazer.instruments.AppliedPhotophysics.chirascan",
+        "dvrazer.instruments.AppliedPhotophysics.chirascan._dsx",
+        "dvrazer.instruments.AppliedPhotophysics.chirascan.scan",
         "dvrazer.instruments.CH_Instruments",
         "dvrazer.instruments.CH_Instruments.chi660e",
         "dvrazer.instruments.CH_Instruments.chi650f",
@@ -200,6 +210,16 @@ def test_short_and_long_imports_are_same_object():
         is sp_SoftMaxPro_CuvetteSet
         is cuv_SoftMaxPro_CuvetteSet
     )
+
+    from dvrazer.instruments import ChirascanScan
+    from dvrazer.instruments.AppliedPhotophysics import (
+        ChirascanScan as ap_ChirascanScan,
+    )
+    from dvrazer.instruments.AppliedPhotophysics.chirascan import (
+        ChirascanScan as ch_ChirascanScan,
+    )
+
+    assert ChirascanScan is ap_ChirascanScan is ch_ChirascanScan
 
 
 def test_one_liner_documented_imports():

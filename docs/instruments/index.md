@@ -10,6 +10,7 @@ in `__all__`).
 |--------|-----------------------|-------------|--------|
 | **Agilent** | ChemStation HPLC | CSV (UTF-16 LE) | `instruments.Agilent.chemstation_processor` |
 | **Agilent** | Cary WinUV (Cary 100/300) | CSV | `instruments.Agilent.cary_winuv` |
+| **Applied Photophysics** | Chirascan CD spectrometer | DSX (native `ProBinaryX` binary) | `instruments.AppliedPhotophysics.chirascan` |
 | **CH Instruments** | CHI660E electrochemical workstation | TXT | `instruments.CH_Instruments.chi660e` |
 | **CH Instruments** | CHI650F electrochemical workstation | BIN, TXT | `instruments.CH_Instruments.chi650f` |
 | **Cytiva (GE Healthcare)** | ÄKTA / Unicorn 5, 7 | XLS, ASC, TXT (UTF-16 LE) | `instruments.Cytiva.unicorn5`, `instruments.Cytiva.unicorn7` (re-exports `instruments.GE_Heathcare.unicorn5/7`; both are equivalent) |
@@ -26,6 +27,7 @@ above:
 from dvrazer.instruments import (
     ChemStChrom,          # Agilent ChemStation
     CaryAbsSpecCollection,# Agilent Cary WinUV
+    ChirascanScan, chirascan,  # Applied Photophysics Chirascan (.dsx)
     chi660eCV, chi660eEIS,# CH Instruments CHI660E
     CHI650FCV, CHI650FEIS, chi650f,  # CH Instruments CHI650F (.bin / .txt)
     Unicorn5Chrom,        # Cytiva / GE Healthcare Unicorn 5
@@ -53,6 +55,18 @@ symbol.
 - **Cary WinUV** — absorbance scans (.csv)
   - Parser: `instruments.Agilent.cary_winuv`
   - Page: [Cary WinUV](cary-winuv.md)
+
+### Applied Photophysics
+
+- **Chirascan** — circular dichroism spectrometers (`.dsx` native binary)
+  - Parser: `instruments.AppliedPhotophysics.chirascan.ChirascanScan`
+  - Entry points: `ChirascanScan.from_dsx(path)` / `from_file(path)` /
+    `read_dsx(path)`, module helpers `read_dsx`, `read_file`,
+    `load_cd_collection`, and low-level `parse_dsx`
+  - Channels: `CircularDichroism` (`CDSpectrum`, with `SE` attached as
+    `value_std`), `HV`, `Absorbance` (`AbsorbSpec`), `Voltage`, `Count`, `SE`,
+    `Temperature`; defaults to vertical `mode=2` stacked `CD + HV` plotting
+  - Page: [Chirascan](chirascan.md)
 
 ### CH Instruments
 
@@ -116,6 +130,7 @@ symbol.
 | Data type | Abstract base | Concrete type | Instruments |
 |-----------|---------------|---------------|-------------|
 | UV-Vis spectrum | `ContinuousSignal1D` | `Spectrum`, `AbsorbSpec` | NanoDrop 2000, SoftMax Pro, SoftMax Pro cuvette (`SoftMaxPro_CuvetteData`, `.sda`) |
+| Circular dichroism spectrum | `ContinuousSignal1D` | `CDSpectrum`, `CDSpectrumCollection` | Applied Photophysics Chirascan (`.dsx`) |
 | Chromatogram (UV, Cond, pH) | `Signal1DCollection` | `Chrom` | ChemStation, Unicorn 5/7 |
 | Cyclic voltammogram | `SegmentedContinuousSignal1D` | `Voltammegram` | CHI660E, CHI650F |
 | Impedance spectrum | `Signal` | `ImpedanceSpectrum` | CHI660E, CHI650F |

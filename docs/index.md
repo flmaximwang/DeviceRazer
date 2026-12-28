@@ -49,6 +49,7 @@ New here? Start with [Getting started](getting-started.md).
 | [Supported instruments](instruments/index.md) | The full instrument table, import paths and data-type coverage |
 | [Agilent ChemStation](instruments/chemstation.md) | ChemStation HPLC exports |
 | [Agilent Cary WinUV](instruments/cary-winuv.md) | Cary 100/300 absorbance scans |
+| [Applied Photophysics Chirascan](instruments/chirascan.md) | Chirascan circular dichroism `.dsx` native binary datastores |
 | [Unicorn (ÄKTA)](instruments/unicorn.md) | Cytiva / GE Healthcare Unicorn 5 and 7 |
 | [SoftMax Pro](instruments/softmax-pro.md) | Molecular Devices plate-reader data (`.txt`/`.xls` exports and native `.sda` binary) and post-processing |
 | [NanoDrop 2000](instruments/nanodrop2000.md) | Thermo Fisher NanoDrop 2000 TSV exports |
@@ -69,6 +70,7 @@ New here? Start with [Getting started](getting-started.md).
 |------|----------------|
 | [Agent bundle](specs/agent-bundle.md) | Long-form 0.6.0 spec for shipping docs and examples inside the `dvrazer` package (its `skills/` part was later removed — see the CLI spec) |
 | [SoftMax Pro .sda support](specs/softmax-pro-sda.md) | Native SoftMax Pro `.sda` binary parsing, `SoftMaxPro_CuvetteSet`, and the unified `from_file`/`from_sda`/`from_txt` interface |
+| [Chirascan .dsx support](specs/chirascan-dsx.md) | Native Applied Photophysics Chirascan `ProBinaryX` `.dsx` binary parsing, `CDSpectrum`, and `ChirascanScan` |
 | [uv tool CLI and bundle cleanup](specs/cli-and-uv-tool.md) | The `dvrazer` CLI, `uv tool` distribution, direct interpreter usage and removal of `skills/` |
 
 ## CLI & bundled docs and examples

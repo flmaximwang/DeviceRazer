@@ -6,6 +6,7 @@
 中的具体信号类型。按厂商分子包:
 
 - :mod:`Agilent` : ChemStation HPLC, Cary WinUV
+- :mod:`AppliedPhotophysics` : Chirascan 圆二色谱仪 (``.dsx``)
 - :mod:`CH_Instruments` : CHI660E / CHI650F 电化学工作站 (CV / EIS)
 - :mod:`Cytiva` : ÄKTA / Unicorn 5, 7 (重新导出 :mod:`GE_Heathcare`)
 - :mod:`GE_Heathcare` : ÄKTA / Unicorn 5, 7 的真实实现 (目录名保留历史拼写)
@@ -29,6 +30,11 @@ from .Agilent import (
     ChemStChrom,
     ChemStFrac,
     ChemStSig,
+)
+from .AppliedPhotophysics import (
+    ChirascanScan,
+    ChirascanScanPlotArgs,
+    chirascan,
 )
 from .CH_Instruments import (
     CHI650FCV,
@@ -68,6 +74,10 @@ __all__ = [
     "CaryAbsSpec",
     "CaryAbsSpecCollection",
     "CaryAbsSpecPlotArgs",
+    # Applied Photophysics
+    "chirascan",
+    "ChirascanScan",
+    "ChirascanScanPlotArgs",
     # CH Instruments
     "chi650f",
     "chi660eCV",

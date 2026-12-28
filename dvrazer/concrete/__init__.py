@@ -23,6 +23,8 @@ from .spectroscopy import (
     SpectrumCollection,
     AbsorbSpec,
     AbsorbSpecCollection,
+    CDSpectrum,
+    CDSpectrumCollection,
 )
 from .chromatography import (
     ChromPlotArgs,
@@ -57,6 +59,8 @@ __all__ = [
     "SpectrumCollection",
     "AbsorbSpec",
     "AbsorbSpecCollection",
+    "CDSpectrum",
+    "CDSpectrumCollection",
     # chromatography
     "ChromPlotArgs",
     "ChromSig",

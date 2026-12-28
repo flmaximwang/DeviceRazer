@@ -24,6 +24,7 @@ DOCS_PAGES = [
     "instruments/index.md",
     "instruments/chemstation.md",
     "instruments/cary-winuv.md",
+    "instruments/chirascan.md",
     "instruments/unicorn.md",
     "instruments/softmax-pro.md",
     "instruments/nanodrop2000.md",
@@ -34,6 +35,7 @@ DOCS_PAGES = [
     "development/adding-an-instrument.md",
     "specs/agent-bundle.md",
     "specs/softmax-pro-sda.md",
+    "specs/chirascan-dsx.md",
     "specs/cli-and-uv-tool.md",
 ]
 
